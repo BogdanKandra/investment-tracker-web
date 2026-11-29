@@ -260,3 +260,31 @@ describe("TaxesPage", () => {
     );
   });
 });
+
+describe("TaxesPage estimate notices", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("flags figures for a year whose BNR average is not final", () => {
+    // Income in 2031 (due 2032): no tax rates and no BNR average recorded.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2032, 1, 1));
+    const p = portfolio([
+      account("usd", [
+        buy("01-01-2031", "AAA", 1, 100),
+        dividend("15-03-2031", "AAA", 1, 10, { country: "Germany" }),
+      ]),
+    ]);
+    renderWithPortfolio(<TaxesPage />, { portfolio: p });
+    const notice = within(section(/^Dividend Taxes$/)).getByRole("status");
+    expect(notice).toHaveTextContent(
+      "No 2031 tax rates configured; using 2026's rates."
+    );
+    expect(notice).toHaveTextContent("No BNR 2031 average for USD");
+    // The rate shown is the fallback year's.
+    expect(section(/^Dividend Taxes$/)).toHaveTextContent(
+      "Applicable dividend tax rate: 16%"
+    );
+  });
+});

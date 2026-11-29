@@ -35,6 +35,7 @@ gitignored, so it never gets committed.
 | `npm run format` / `format:check`   | Prettier: rewrite / verify formatting                                                            |
 | `npm run check`                     | All gates in order: types, lint, format, tests, build                                            |
 | `npm run populate-countries [file]` | Fill in missing `country` fields via the OpenFIGI API                                            |
+| `npm run update-bnr-rates [years]`  | Download BNR daily rates and store yearly averages (default: last year and this year)            |
 
 On Windows, run the tests from PowerShell, cmd or the VS Code terminal. In
 Git Bash, Vitest fails with "failed to find the current suite" if the working
@@ -120,11 +121,16 @@ Rules the app uses:
 - **CASS** (health contribution) on investment income from year N is based on
   the minimum gross wage in force on **1 January of year N**. Raises during the
   year (such as 1 July 2026) don't change that year's brackets.
-- **Dividends** are taxed at the Romanian rate for the year
-  (`DIVIDEND_TAX`). Amounts in other currencies are converted at the BNR
-  yearly average (`AVERAGE_YEARLY_RATES_TO_RON`). When a year has no average
-  recorded yet, today's live rate is used.
-- **Interest** tax is a flat 10%, waived when it would be 0.5 or less per payment.
+- **Tax rates** (dividends, interest, and the rates brokers withhold on gains)
+  come from `TAX_YEARS` in `src/data/taxYears.ts`. A year that isn't in the
+  table uses the latest configured year's rates.
+- **Exchange rates:** amounts in other currencies are converted at the BNR
+  yearly average for the income year (`src/data/bnrRates.ts`). Without one,
+  today's live rate is used.
+- Whenever a figure rests on a fallback (rates not configured, or the BNR
+  average missing or covering only part of the year), the section shows an
+  "Estimate" notice.
+- **Interest** tax is waived when it would be 0.5 or less per payment.
 - **Gains on sells** use first-in, first-out (FIFO) cost basis per account.
 
 Known gaps, still to be addressed:
@@ -133,18 +139,21 @@ Known gaps, still to be addressed:
   Romanian tax.
 - W-8BEN status is inferred from the payment currency (`$`), not the account.
 - Sells are converted to RON at today's rate rather than the yearly average.
-- The interest tax rate doesn't change by year.
 
 ### Each new tax year
 
-All of these live in `src/data/taxCalculator.ts`:
-
-1. Add any minimum-wage change to `ROMANIAN_MINIMUM_WAGE_HISTORY`, with its
-   start date and the government decision (HG) that set it.
-2. Add the year's dividend tax rate to `DIVIDEND_TAX`.
-3. Once the BNR publishes the yearly averages, add `USD_<year>`, `EUR_<year>`
-   and `DKK_<year>` to `AVERAGE_YEARLY_RATES_TO_RON`.
-4. Run `npm test`; `taxCalculator.test.ts` checks the wage lookups.
+1. Add any minimum-wage change to `ROMANIAN_MINIMUM_WAGE_HISTORY` in
+   `src/data/taxCalculator.ts`, with its start date and the government
+   decision (HG) that set it.
+2. Add the year to `TAX_YEARS` in `src/data/taxYears.ts`: dividend rate,
+   interest rate, and the rates withheld on gains held under / over one year.
+3. After the year ends, run `npm run update-bnr-rates <year>` to store its
+   final BNR averages in `src/data/bnrYearlyAverages.json`. Running it during
+   the year stores a year-to-date average, which the app flags as an estimate.
+4. Compare with BNR's published annual average. If it differs, enter the
+   published figure in `OFFICIAL_YEARLY_AVERAGES` (`src/data/bnrRates.ts`);
+   it takes precedence.
+5. Run `npm test`.
 
 ## Privacy
 
@@ -164,5 +173,5 @@ src/
   pages/        One file per page; Taxes and Performance split into sections
   test/         Test setup, fixtures, sample portfolio, fetch mock
 data/           portfolio_test.json (committed) and your portfolio.json (ignored)
-scripts/        Maintenance scripts (populate-countries)
+scripts/        Maintenance scripts (populate-countries, update-bnr-rates)
 ```

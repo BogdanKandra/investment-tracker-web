@@ -15,7 +15,8 @@
     "test:coverage": "vitest run --coverage",
     "check": "tsc -b && eslint . && prettier --check . && vitest run && vite build",
     "preview": "vite preview",
-    "populate-countries": "tsx scripts/populate-countries.ts"
+    "populate-countries": "tsx scripts/populate-countries.ts",
+    "update-bnr-rates": "tsx scripts/update-bnr-rates.ts"
   },
   "dependencies": {
     "lightweight-charts": "^4.2.2",

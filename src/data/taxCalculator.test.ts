@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  AVERAGE_YEARLY_RATES_TO_RON,
   computeCassTax,
   computeSellPnL,
   computeYearlyIncome,
@@ -10,6 +9,7 @@ import {
   getMinimumWageAt,
   toRonAtYearlyRate,
 } from "./taxCalculator";
+import { OFFICIAL_YEARLY_AVERAGES } from "./bnrRates";
 import {
   account,
   buy,
@@ -133,8 +133,8 @@ describe("computeYearlyIncome", () => {
   const sells = computeSellPnL(accounts, rates);
 
   it("uses the BNR yearly average rate when one is recorded", () => {
-    const usd2025 = AVERAGE_YEARLY_RATES_TO_RON["USD_2025"]!;
-    const eur2025 = AVERAGE_YEARLY_RATES_TO_RON["EUR_2025"]!;
+    const usd2025 = OFFICIAL_YEARLY_AVERAGES[2025]!.USD!;
+    const eur2025 = OFFICIAL_YEARLY_AVERAGES[2025]!.EUR!;
     const r = computeYearlyIncome(accounts, sells, 2025, rates);
     expect(r.dividendsNetRon).toBeCloseTo(18 * usd2025, 6);
     expect(r.interestNetRon).toBeCloseTo(45 * eur2025, 6);
@@ -183,7 +183,7 @@ describe("getCountryFromSymbol", () => {
 
 describe("toRonAtYearlyRate", () => {
   it("uses the recorded yearly average, else the live rate", () => {
-    const usd2025 = AVERAGE_YEARLY_RATES_TO_RON["USD_2025"]!;
+    const usd2025 = OFFICIAL_YEARLY_AVERAGES[2025]!.USD!;
     expect(toRonAtYearlyRate(10, "$", 2025, rates)).toBeCloseTo(10 * usd2025);
     expect(toRonAtYearlyRate(10, "$", 2030, rates)).toBeCloseTo(45);
     expect(toRonAtYearlyRate(10, "RON", 2025, rates)).toBe(10);

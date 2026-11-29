@@ -13,10 +13,11 @@ import { usePortfolio } from "../../context/usePortfolio";
 import { formatCurrency } from "../../utils/currency";
 import { formatDateStr, parseDate } from "../../utils/dates";
 import {
-  DIVIDEND_TAX,
   toRonAtYearlyRate,
   getCountryFromSymbol,
 } from "../../data/taxCalculator";
+import { getTaxYear } from "../../data/taxYears";
+import TaxYearNotice from "../../components/common/TaxYearNotice";
 import type { CurrencySymbol } from "../../types";
 import { useTableSort } from "../../hooks/useTableSort";
 import { thSortable, fmtRon } from "./shared";
@@ -182,7 +183,7 @@ export default function DividendTaxesSection({
   }
 
   const dividendDues = useMemo((): DividendDueItem[] => {
-    const taxRate = DIVIDEND_TAX[divTaxPrevYear] ?? 0;
+    const taxRate = getTaxYear(divTaxPrevYear).rates.dividendRate;
     const items: DividendDueItem[] = [];
 
     for (const cs of countryBreakdown) {
@@ -356,17 +357,12 @@ export default function DividendTaxesSection({
           <h2 className="text-lg font-semibold text-white">Dividend Taxes</h2>
           <p className="text-sm text-muted mt-1">
             Dividend income received in {divTaxPrevYear}, to be declared for{" "}
-            {divTaxYear} taxes.
-            {DIVIDEND_TAX[divTaxPrevYear] !== undefined && (
-              <>
-                {" "}
-                Applicable dividend tax rate:{" "}
-                <span className="text-white">
-                  {(DIVIDEND_TAX[divTaxPrevYear]! * 100).toFixed(0)}%
-                </span>
-                .
-              </>
-            )}
+            {divTaxYear} taxes. Applicable dividend tax rate:{" "}
+            <span className="text-white">
+              {(getTaxYear(divTaxPrevYear).rates.dividendRate * 100).toFixed(0)}
+              %
+            </span>
+            .
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm text-muted">
@@ -384,6 +380,11 @@ export default function DividendTaxesSection({
           </select>
         </label>
       </div>
+
+      <TaxYearNotice
+        year={divTaxPrevYear}
+        currencies={dividendRows.map((r) => r.currency)}
+      />
 
       {/* Dividend table */}
       <div className="bg-card rounded-xl border border-white/5 overflow-auto mb-6">

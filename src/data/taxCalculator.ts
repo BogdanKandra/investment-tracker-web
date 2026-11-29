@@ -6,7 +6,8 @@ import type {
 } from "../types";
 import { parseDate } from "../utils/dates";
 import { matchFifo } from "./fifoCalculator";
-import { convertCurrency, currencyLabel } from "../utils/currency";
+import { convertCurrency } from "../utils/currency";
+import { getYearlyAverageRate } from "./bnrRates";
 
 /**
  * History of the Romanian minimum gross wage (salariul de bază minim brut pe
@@ -56,29 +57,6 @@ export const FIRST_CASS_INCOME_YEAR = (() => {
   const year = Number(first.slice(0, 4));
   return first.endsWith("-01-01") ? year : year + 1;
 })();
-
-/**
- * Romanian dividend tax rate by year.
- * Applied to gross dividends from foreign sources when filing taxes.
- */
-export const DIVIDEND_TAX: Record<number, number> = {
-  2024: 0.08,
-  2025: 0.10,
-  2026: 0.16,
-};
-
-/**
- * Average yearly exchange rates to RON for dividend tax calculations.
- * Key format: "CURRENCY_YEAR" e.g. "USD_2024" means average USD→RON for 2024.
- */
-export const AVERAGE_YEARLY_RATES_TO_RON: Record<string, number> = {
-  USD_2024: 4.5984,
-  USD_2025: 4.4705,
-  EUR_2024: 4.9746,
-  EUR_2025: 5.0415,
-  DKK_2024: 0.6669,
-  DKK_2025: 0.6755,
-};
 
 const ISO_ALPHA2_TO_COUNTRY: Record<string, string> = {
   US: "USA",
@@ -148,9 +126,9 @@ export function getCountryFromSymbol(
 }
 
 /**
- * Converts an amount to RON for tax purposes in `year`: uses the yearly
- * average rate from AVERAGE_YEARLY_RATES_TO_RON when recorded, otherwise
- * falls back to the given (live) rates.
+ * Converts an amount to RON for tax purposes in `year`, at the BNR yearly
+ * average (see bnrRates.ts). Years without an average fall back to the
+ * given live rates; yearlyRateIssues() tells the UI when that happens.
  */
 export function toRonAtYearlyRate(
   amount: number,
@@ -159,9 +137,8 @@ export function toRonAtYearlyRate(
   rates: ExchangeRates
 ): number {
   if (currency === "RON") return amount;
-  const yearlyRate =
-    AVERAGE_YEARLY_RATES_TO_RON[`${currencyLabel(currency)}_${year}`];
-  if (yearlyRate) return amount * yearlyRate;
+  const yearly = getYearlyAverageRate(currency, year);
+  if (yearly) return amount * yearly.rate;
   return convertCurrency(amount, currency, "RON", rates);
 }
 

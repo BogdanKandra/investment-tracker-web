@@ -25,6 +25,8 @@ import {
 } from "../../data/taxCalculator";
 import { fmtRon } from "./shared";
 import { tooltipStyle } from "../../components/charts/chartStyles";
+import TaxYearNotice from "../../components/common/TaxYearNotice";
+import type { CurrencySymbol } from "../../types";
 
 const BRACKET_LABEL: Record<CassBracket, string> = {
   below6: "Under 6 × minimum wage — no CASS due",
@@ -76,6 +78,18 @@ export default function CassSection({ sells }: { sells: SellPnL[] }) {
   );
 
   const prevYearWage = getCassMinimumWage(prevYear);
+
+  // Currencies of the dividends and interest converted at the yearly average.
+  const incomeCurrencies = useMemo(() => {
+    const set = new Set<CurrencySymbol>();
+    for (const account of portfolio.accounts) {
+      for (const tx of account.transactions) {
+        if (tx.type !== "Dividend" && tx.type !== "Interest") continue;
+        if (parseDate(tx.date).getFullYear() === prevYear) set.add(tx.currency);
+      }
+    }
+    return set;
+  }, [portfolio.accounts, prevYear]);
 
   const cassResult = useMemo(() => {
     if (prevYearWage === undefined) return null;
@@ -154,6 +168,12 @@ export default function CassSection({ sells }: { sells: SellPnL[] }) {
           </label>
         </div>
       </div>
+
+      <TaxYearNotice
+        year={prevYear}
+        currencies={incomeCurrencies}
+        usesTaxRates={false}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Details panel */}

@@ -3,6 +3,8 @@ import { usePortfolio } from "../../context/usePortfolio";
 import { formatCurrency } from "../../utils/currency";
 import { formatDateStr, parseDate } from "../../utils/dates";
 import { toRonAtYearlyRate } from "../../data/taxCalculator";
+import { getTaxYear } from "../../data/taxYears";
+import TaxYearNotice from "../../components/common/TaxYearNotice";
 import type { CurrencySymbol } from "../../types";
 import { useTableSort } from "../../hooks/useTableSort";
 import { thSortable, fmtRon } from "./shared";
@@ -122,7 +124,8 @@ export default function InterestTaxesSection() {
     return Array.from(map.values()).sort((a, b) => b.grossRon - a.grossRon);
   }, [interestRows]);
 
-  const INTEREST_TAX_RATE = 0.1;
+  const INTEREST_TAX_RATE = getTaxYear(interestTaxPrevYear).rates.interestRate;
+  const ratePct = `${(INTEREST_TAX_RATE * 100).toFixed(0)}%`;
 
   const interestTaxDue = useMemo(() => {
     let totalTax = 0;
@@ -133,7 +136,7 @@ export default function InterestTaxesSection() {
       }
     }
     return totalTax;
-  }, [interestRows]);
+  }, [interestRows, INTEREST_TAX_RATE]);
 
   // --- Interest table sorting ---
   type IntSortKey = "date" | "account" | "country" | "gross" | "fee" | "net";
@@ -173,8 +176,8 @@ export default function InterestTaxesSection() {
           <p className="text-sm text-muted mt-1">
             Interest income received in {interestTaxPrevYear}, to be declared
             for {interestTaxYear} taxes. Income tax rate:{" "}
-            <span className="text-white">10%</span> (waived when tax &le; 0.5
-            currency units per payment).
+            <span className="text-white">{ratePct}</span> (waived when tax &le;
+            0.5 currency units per payment).
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm text-muted">
@@ -192,6 +195,11 @@ export default function InterestTaxesSection() {
           </select>
         </label>
       </div>
+
+      <TaxYearNotice
+        year={interestTaxPrevYear}
+        currencies={interestRows.map((r) => r.currency)}
+      />
 
       {/* Interest table */}
       <div className="bg-card rounded-xl border border-white/5 overflow-auto mb-6">
@@ -364,11 +372,11 @@ export default function InterestTaxesSection() {
           <div className="flex items-start justify-between p-3 rounded-lg bg-white/5 gap-4">
             <div className="flex-1 min-w-0">
               <div className="text-white font-medium text-sm">
-                Income tax on interest (10%)
+                Income tax on interest ({ratePct})
               </div>
               <div className="text-xs text-muted mt-0.5">
-                Applied to each interest payment where 10% exceeds 0.5 currency
-                units. Payments below this threshold are tax-exempt.
+                Applied to each interest payment where {ratePct} exceeds 0.5
+                currency units. Payments below this threshold are tax-exempt.
               </div>
               <div className="text-xs text-muted mt-1">
                 <span className="text-white">Must declare</span>
