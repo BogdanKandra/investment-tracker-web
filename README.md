@@ -46,13 +46,15 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
 ```jsonc
 {
   "updated_at": "05-06-2026", // shown in the header
-  "w_8ben_activated_at": "15-05-2023", // optional; US dividends after this date use the 10% treaty rate
+  "w_8ben_activated_at": "15-05-2023", // optional default; see the account setting below
   "target_asset_class_distribution": { "US Stocks": 50, "ETF": 30, "Cash": 20 },
   "accounts": [
     {
       "account_name": "broker_usd",
       "cash": 2840.5,
       "currency": "$", // "$", "€", "RON" or "DKK"
+      "w_8ben_activated_at": "02-01-2026", // optional: this broker's W-8BEN date
+      "dividend_fee": "tax", // optional: "tax" (default) or "commission"
       "transactions": [
         {
           "date": "15-02-2022",
@@ -89,6 +91,14 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
 - `fee` means something different per type, and the app names it accordingly:
   - **Buy**: the broker's commission (paid on top of `shares × price`).
   - **Sell, Dividend, Interest**: the tax withheld at source.
+  - **Dividend in an account with `"dividend_fee": "commission"`**: the
+    broker's charge on the payment, not tax. Use this when the dividend is
+    recorded already net of tax (e.g. Romanian dividends at TradeVille).
+- **W-8BEN** is filed per broker. An account's `w_8ben_activated_at` applies
+  to its own dividends; accounts without one use the top-level date. A
+  dividend counts as post-treaty when its company is in the USA (by
+  `country`, ISIN or symbol, whatever the payment currency) and it was paid
+  on or after that date.
 - `country` (optional) is the country of the issuer, used to group dividends
   for tax. Without it the app guesses from `isin`, the symbol suffix
   (`.RO`, `.PA`, `.DE`, `.AS`) or the currency.
@@ -144,7 +154,6 @@ Known gaps, still to be addressed:
 
 - Tax already withheld abroad on dividends isn't credited against the
   Romanian tax.
-- W-8BEN status is inferred from the payment currency (`$`), not the account.
 
 ### Each new tax year
 

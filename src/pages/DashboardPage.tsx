@@ -21,7 +21,7 @@ import { formatPercent } from "../utils/numbers";
 import { formatDateStr, parseDate, toIsoDate } from "../utils/dates";
 import { computeSellPnL } from "../data/taxCalculator";
 import { getCurrentHoldings as getPerAccountHoldings } from "../data/holdingAggregator";
-import type { Transaction, CurrencySymbol } from "../types";
+import { dividendNet, type Transaction, type CurrencySymbol } from "../types";
 import { useTableSort } from "../hooks/useTableSort";
 import SortableTh from "../components/common/SortableTh";
 
@@ -138,7 +138,7 @@ export default function DashboardPage() {
     for (const acct of portfolio.accounts) {
       for (const tx of acct.transactions) {
         if (tx.type !== "Dividend") continue;
-        const net = tx.shares * tx.price - tx.taxWithheld;
+        const net = dividendNet(tx);
         totalNet += convertCurrency(net, tx.currency, displayCurrency, rates);
         dates.push(parseDate(tx.date).getTime());
         count += 1;
@@ -321,7 +321,7 @@ export default function DashboardPage() {
         const date = parseDate(tx.date);
         const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
         const net = convertCurrency(
-          tx.shares * tx.price - tx.taxWithheld,
+          dividendNet(tx),
           tx.currency,
           displayCurrency,
           rates

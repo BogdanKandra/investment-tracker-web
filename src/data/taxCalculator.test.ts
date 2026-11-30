@@ -9,6 +9,10 @@ import {
   getMinimumWageAt,
   toRonAtYearlyRate,
   withheldTaxMismatch,
+  w8benDateFor,
+  hasW8ben,
+  isPostTreaty,
+  describeW8benDates,
 } from "./taxCalculator";
 import { OFFICIAL_YEARLY_AVERAGES } from "./bnrRates";
 import {
@@ -17,6 +21,7 @@ import {
   dividend,
   interest,
   makeRates,
+  portfolio,
   sell,
 } from "../test/fixtures";
 
@@ -243,5 +248,47 @@ describe("toRonAtYearlyRate", () => {
     expect(toRonAtYearlyRate(10, "$", 2025, rates)).toBeCloseTo(10 * usd2025);
     expect(toRonAtYearlyRate(10, "$", 2030, rates)).toBeCloseTo(45);
     expect(toRonAtYearlyRate(10, "RON", 2025, rates)).toBe(10);
+  });
+});
+
+describe("W-8BEN by account", () => {
+  const withDefault = portfolio(
+    [
+      account("own", [], "$", 0, { w8ben: "01-01-2026" }),
+      account("plain", []),
+    ],
+    { w_8ben_activated_at: "15-05-2023" }
+  );
+
+  it("uses the account's own date, else the portfolio default", () => {
+    const [own, plain] = withDefault.accounts;
+    expect(w8benDateFor(own!, withDefault)).toEqual(new Date(2026, 0, 1));
+    expect(w8benDateFor(plain!, withDefault)).toEqual(new Date(2023, 4, 15));
+    const none = portfolio([account("x", [])]);
+    expect(w8benDateFor(none.accounts[0]!, none)).toBeNull();
+  });
+
+  it("knows whether any W-8BEN is on file", () => {
+    expect(hasW8ben(withDefault)).toBe(true);
+    expect(hasW8ben(portfolio([account("x", [], "$", 0, { w8ben: "01-01-2026" })]))).toBe(true);
+    expect(hasW8ben(portfolio([account("x", [])]))).toBe(false);
+  });
+
+  it("treats US dividends on or after the date as post-treaty, in any currency", () => {
+    const date = new Date(2026, 0, 1);
+    const usInEur = dividend("02-01-2026", "X", 1, 1, { currency: "€", country: "USA" });
+    expect(isPostTreaty(usInEur, date)).toBe(true);
+    expect(isPostTreaty(dividend("31-12-2025", "X", 1, 1, { country: "USA" }), date)).toBe(false);
+    expect(isPostTreaty(dividend("02-01-2026", "X", 1, 1, { country: "Germany" }), date)).toBe(false);
+    expect(isPostTreaty(usInEur, null)).toBe(false);
+  });
+
+  it("describes the dates for display", () => {
+    expect(describeW8benDates(withDefault)).toBe(
+      "since 01 Jan 2026 (own), 15 May 2023 (other accounts)"
+    );
+    expect(
+      describeW8benDates(portfolio([account("a", [])], { w_8ben_activated_at: "15-05-2023" }))
+    ).toBe("since 15 May 2023");
   });
 });

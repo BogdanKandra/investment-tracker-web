@@ -15,21 +15,21 @@ import { formatDateStr, parseDate } from "../../utils/dates";
 import {
   toRonAtYearlyRate,
   getCountryFromSymbol,
+  w8benDateFor,
+  hasW8ben,
+  isPostTreaty,
 } from "../../data/taxCalculator";
 import { getTaxYear } from "../../data/taxYears";
 import TaxYearNotice from "../../components/common/TaxYearNotice";
-import type { CurrencySymbol } from "../../types";
+import { dividendNet, type CurrencySymbol } from "../../types";
 import { useTableSort } from "../../hooks/useTableSort";
 import { thSortable, fmtRon } from "./shared";
 import { tooltipStyle } from "../../components/charts/chartStyles";
 import SortableTh from "../../components/common/SortableTh";
 
-export default function DividendTaxesSection({
-  w8benDate,
-}: {
-  w8benDate: Date | null;
-}) {
+export default function DividendTaxesSection() {
   const { portfolio, rates } = usePortfolio();
+  const anyW8ben = hasW8ben(portfolio);
   const currentYear = new Date().getFullYear();
 
   // --- Dividend Taxes section ---
@@ -75,12 +75,13 @@ export default function DividendTaxesSection({
   const dividendRows = useMemo((): DividendRow[] => {
     const rows: DividendRow[] = [];
     for (const account of portfolio.accounts) {
+      const w8benDate = w8benDateFor(account, portfolio);
       for (const tx of account.transactions) {
         if (tx.type !== "Dividend") continue;
         const txYear = parseDate(tx.date).getFullYear();
         if (txYear !== divTaxPrevYear) continue;
         const gross = tx.shares * tx.price;
-        const net = gross - tx.taxWithheld;
+        const net = dividendNet(tx);
         const country = getCountryFromSymbol(
           tx.symbol,
           tx.currency,
@@ -91,9 +92,7 @@ export default function DividendTaxesSection({
         const toRon = (amount: number): number =>
           toRonAtYearlyRate(amount, tx.currency, divTaxPrevYear, rates);
 
-        const isPostW8ben = w8benDate
-          ? tx.currency === "$" && parseDate(tx.date) >= w8benDate
-          : false;
+        const isPostW8ben = isPostTreaty(tx, w8benDate);
 
         rows.push({
           date: tx.date,
@@ -118,7 +117,7 @@ export default function DividendTaxesSection({
       (a, b) => parseDate(a.date).getTime() - parseDate(b.date).getTime()
     );
     return rows;
-  }, [portfolio.accounts, divTaxPrevYear, rates, w8benDate]);
+  }, [portfolio, divTaxPrevYear, rates]);
 
   const divTotals = useMemo(() => {
     let grossRon = 0;
@@ -199,9 +198,9 @@ export default function DividendTaxesSection({
         });
       } else if (cs.country === "USA") {
         // Without a W-8BEN date every USA dividend counts as "pre" (see
-        // isPostW8ben); the `!w8benDate` item below covers them instead, so
+        // isPostW8ben); the `!anyW8ben` item below covers them instead, so
         // only split pre/post when a date is on file.
-        if (w8benDate && cs.preW8benGrossRon > 0) {
+        if (anyW8ben && cs.preW8benGrossRon > 0) {
           items.push({
             country: "USA (pre W-8BEN)",
             description: `Dividends received before W-8BEN activation — ${(taxRate * 100).toFixed(0)}% tax applies`,
@@ -222,7 +221,7 @@ export default function DividendTaxesSection({
             declaration: "Must declare",
           });
         }
-        if (!w8benDate && cs.grossRon > 0) {
+        if (!anyW8ben && cs.grossRon > 0) {
           items.push({
             country: "USA",
             description: `All USA dividends — ${(taxRate * 100).toFixed(0)}% tax applies (no W-8BEN)`,
@@ -244,7 +243,7 @@ export default function DividendTaxesSection({
       }
     }
     return items;
-  }, [countryBreakdown, divTaxPrevYear, w8benDate]);
+  }, [countryBreakdown, divTaxPrevYear, anyW8ben]);
 
   const totalDividendTaxDue = useMemo(
     () => dividendDues.reduce((s, d) => s + d.taxDue, 0),
@@ -307,7 +306,7 @@ export default function DividendTaxesSection({
         const gross = tx.shares * tx.price;
         entry.gross += toRon(gross);
         entry.withheld += toRon(tx.taxWithheld);
-        entry.net += toRon(gross - tx.taxWithheld);
+        entry.net += toRon(dividendNet(tx));
         byYear.set(year, entry);
       }
     }
@@ -531,7 +530,7 @@ export default function DividendTaxesSection({
                     <span className="text-gain">{fmtRon(cs.netRon)}</span>
                   </div>
                 </div>
-                {cs.country === "USA" && w8benDate && (
+                {cs.country === "USA" && anyW8ben && (
                   <div className="mt-3 pl-4 border-l-2 border-blue-500/30 space-y-2">
                     {cs.preW8benGrossRon > 0 && (
                       <div className="text-sm">

@@ -130,3 +130,39 @@ describe("validatePortfolio", () => {
     }
   });
 });
+
+describe("validatePortfolio account settings", () => {
+  it("maps a dividend's fee to commission in dividend_fee: commission accounts", () => {
+    const expected = portfolio([
+      account(
+        "tradeville",
+        [dividend("01-06-2025", "TLV.RO", 10, 1, { currency: "RON", commission: 0.15 })],
+        "RON",
+        0,
+        { dividendFee: "commission", w8ben: "01-01-2026" }
+      ),
+      account("xtb", [dividend("01-06-2025", "AAA", 10, 1, { tax: 1 })]),
+    ]);
+    const raw = toRawPortfolio(expected);
+    const fees = (raw.accounts as Array<{ transactions: Json[] }>).map(
+      (a) => a.transactions[0]!.fee
+    );
+    expect(fees).toEqual([0.15, 1]);
+    const p = validatePortfolio(raw);
+    expect(p).toEqual(expected);
+    expect(p.accounts[0]!.transactions[0]).toMatchObject({
+      commission: 0.15,
+      taxWithheld: 0,
+    });
+  });
+
+  it("rejects an unknown dividend_fee and a malformed account W-8BEN date", () => {
+    const p = rawSample() as RawPortfolio & { accounts: Json[] };
+    p.accounts[0]!.dividend_fee = "broker";
+    p.accounts[0]!.w_8ben_activated_at = "2026-01-01";
+    expect(problemsOf(p)).toEqual([
+      "accounts[0].w_8ben_activated_at: expected a date as DD-MM-YYYY",
+      "accounts[0].dividend_fee: expected one of tax, commission",
+    ]);
+  });
+});

@@ -1,10 +1,13 @@
-import type {
-  Account,
-  CurrencySymbol,
-  ExchangeRates,
-  SecurityTransaction,
+import {
+  dividendNet,
+  type Account,
+  type CurrencySymbol,
+  type DividendTransaction,
+  type ExchangeRates,
+  type PortfolioData,
+  type SecurityTransaction,
 } from "../types";
-import { parseDate } from "../utils/dates";
+import { formatDateStr, parseDate } from "../utils/dates";
 import { matchAverageCost, type HoldingPeriod } from "./costBasis";
 import { getTaxYear } from "./taxYears";
 import { convertCurrency } from "../utils/currency";
@@ -146,6 +149,57 @@ export function toRonAtYearlyRate(
 /** W-8BEN: US dividend withholding without and with the tax treaty. */
 export const W8BEN_PRE_TREATY_RATE = 0.3;
 export const W8BEN_POST_TREATY_RATE = 0.1;
+
+/**
+ * W-8BEN is filed per broker: an account's own `w_8ben_activated_at` wins,
+ * otherwise the portfolio-wide date applies. Null if neither is set.
+ */
+export function w8benDateFor(
+  account: Account,
+  portfolio: PortfolioData
+): Date | null {
+  const date = account.w_8ben_activated_at ?? portfolio.w_8ben_activated_at;
+  return date ? parseDate(date) : null;
+}
+
+/** True when any account (or the portfolio default) has a W-8BEN date. */
+export function hasW8ben(portfolio: PortfolioData): boolean {
+  return (
+    !!portfolio.w_8ben_activated_at ||
+    portfolio.accounts.some((a) => !!a.w_8ben_activated_at)
+  );
+}
+
+/**
+ * Whether a dividend got the treaty rate: paid by a US company (by country,
+ * whatever the payment currency) on or after the account's W-8BEN date.
+ */
+export function isPostTreaty(
+  tx: DividendTransaction,
+  w8benDate: Date | null
+): boolean {
+  if (!w8benDate) return false;
+  const country = getCountryFromSymbol(
+    tx.symbol,
+    tx.currency,
+    tx.isin,
+    tx.country
+  );
+  return country === "USA" && parseDate(tx.date) >= w8benDate;
+}
+
+/** "since 01 Jan 2025", or per-account dates when accounts set their own. */
+export function describeW8benDates(portfolio: PortfolioData): string {
+  const own = portfolio.accounts.filter((a) => a.w_8ben_activated_at);
+  const parts = own.map(
+    (a) => `${formatDateStr(a.w_8ben_activated_at!)} (${a.account_name})`
+  );
+  if (portfolio.w_8ben_activated_at) {
+    const date = formatDateStr(portfolio.w_8ben_activated_at);
+    parts.push(own.length ? `${date} (other accounts)` : date);
+  }
+  return `since ${parts.join(", ")}`;
+}
 
 export const DEFAULT_CASS_PROPORTION = 0.1;
 
@@ -301,9 +355,7 @@ export function computeYearlyIncome(
     for (const tx of account.transactions) {
       if (tx.type === "Dividend") {
         if (parseDate(tx.date).getFullYear() !== year) continue;
-        const gross = tx.shares * tx.price;
-        const net = gross - tx.taxWithheld;
-        dividendsNetRon += toRon(net, tx.currency);
+        dividendsNetRon += toRon(dividendNet(tx), tx.currency);
         dividendCount += 1;
       } else if (tx.type === "Interest") {
         if (parseDate(tx.date).getFullYear() !== year) continue;

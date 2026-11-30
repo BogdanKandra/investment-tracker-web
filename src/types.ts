@@ -11,6 +11,9 @@ export type CurrencySymbol = (typeof CURRENCY_SYMBOLS)[number];
  * maps it to a named field:
  *   Buy                     -> commission  (broker fee, money paid out)
  *   Sell, Dividend, Interest -> taxWithheld (income tax kept at source)
+ * except that dividends in accounts with `dividend_fee: "commission"` map it
+ * to the dividend's commission (e.g. TradeVille, where Romanian dividends
+ * arrive already net of tax and the fee is the broker's charge).
  */
 
 interface TransactionBase {
@@ -45,6 +48,8 @@ export interface DividendTransaction extends TransactionBase, SecurityFields {
   type: "Dividend";
   /** Dividend tax withheld at source. */
   taxWithheld: number;
+  /** Broker charge on the payment (accounts with dividend_fee: "commission"). */
+  commission: number;
 }
 
 /** A transaction on a security. */
@@ -62,14 +67,24 @@ export interface InterestTransaction extends TransactionBase {
 /** Narrow on `type` to get the matching fields. */
 export type Transaction = SecurityTransaction | InterestTransaction;
 
-/** Commission paid (Buy) or tax withheld (others), for generic displays. */
+/** Commission paid and tax withheld on a transaction, for generic displays. */
 export function transactionCharges(tx: Transaction): {
   commission: number;
   taxWithheld: number;
 } {
-  return tx.type === "Buy"
-    ? { commission: tx.commission, taxWithheld: 0 }
-    : { commission: 0, taxWithheld: tx.taxWithheld };
+  switch (tx.type) {
+    case "Buy":
+      return { commission: tx.commission, taxWithheld: 0 };
+    case "Dividend":
+      return { commission: tx.commission, taxWithheld: tx.taxWithheld };
+    default:
+      return { commission: 0, taxWithheld: tx.taxWithheld };
+  }
+}
+
+/** What a dividend actually paid out: gross minus tax and broker charge. */
+export function dividendNet(tx: DividendTransaction): number {
+  return tx.shares * tx.price - tx.taxWithheld - tx.commission;
 }
 
 export function isSecurityTransaction(
@@ -82,6 +97,10 @@ export interface Account {
   account_name: string;
   cash: number;
   currency: CurrencySymbol;
+  /** W-8BEN date (DD-MM-YYYY) for this broker; overrides the portfolio-wide one. */
+  w_8ben_activated_at?: string;
+  /** Meaning of a dividend's `fee` in the file: tax withheld (default) or a broker charge. */
+  dividend_fee?: "tax" | "commission";
   transactions: Transaction[];
 }
 
@@ -94,7 +113,8 @@ export interface WatchlistItem {
 export interface PortfolioData {
   updated_at: string;
   /** Date (DD-MM-YYYY) when the W-8BEN tax treaty was activated, reducing
-   *  US dividend withholding from 30% to 10%. */
+   *  US dividend withholding from 30% to 10%. Default for accounts that
+   *  don't set their own. */
   w_8ben_activated_at?: string;
   target_asset_class_distribution: Record<string, number>;
   accounts: Account[];

@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { usePortfolio } from "../context/usePortfolio";
 import { computeSellPnL } from "../data/taxCalculator";
-import { parseDate } from "../utils/dates";
 import SellPnlSection from "./taxes/SellPnlSection";
 import W8benSection from "./taxes/W8benSection";
 import DividendTaxesSection from "./taxes/DividendTaxesSection";
@@ -17,12 +16,6 @@ export default function TaxesPage() {
     [portfolio.accounts, rates]
   );
 
-  // Shared by the W-8BEN and Dividend Taxes sections.
-  const w8benDate = useMemo(() => {
-    if (!portfolio.w_8ben_activated_at) return null;
-    return parseDate(portfolio.w_8ben_activated_at);
-  }, [portfolio.w_8ben_activated_at]);
-
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -33,8 +26,8 @@ export default function TaxesPage() {
       </div>
 
       <SellPnlSection sells={sells} />
-      <W8benSection w8benDate={w8benDate} />
-      <DividendTaxesSection w8benDate={w8benDate} />
+      <W8benSection />
+      <DividendTaxesSection />
       <InterestTaxesSection />
       <CassSection sells={sells} />
     </div>

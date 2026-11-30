@@ -1,29 +1,31 @@
 import { useMemo } from "react";
 import { usePortfolio } from "../../context/usePortfolio";
 import StatsCard from "../../components/common/StatsCard";
-import { formatDateStr, parseDate } from "../../utils/dates";
+import { parseDate } from "../../utils/dates";
 import { useTableSort } from "../../hooks/useTableSort";
 import { thSortable, fmtRon } from "./shared";
 import {
   W8BEN_PRE_TREATY_RATE,
   W8BEN_POST_TREATY_RATE,
   toRonAtYearlyRate,
+  getCountryFromSymbol,
+  w8benDateFor,
+  hasW8ben,
+  isPostTreaty,
+  describeW8benDates,
 } from "../../data/taxCalculator";
 import SortableTh from "../../components/common/SortableTh";
 
-export default function W8benSection({
-  w8benDate,
-}: {
-  w8benDate: Date | null;
-}) {
+export default function W8benSection() {
   const { portfolio, rates } = usePortfolio();
+  const active = hasW8ben(portfolio);
 
   /**
-   * For each year that has USD dividends, compute withheld amounts and the
+   * For each year that has US dividends, compute withheld amounts and the
    * tax saved (vs. the pre-treaty 30% rate) for post-treaty payments.
    */
   const w8benYearlyImpact = useMemo(() => {
-    if (!w8benDate) return [];
+    if (!active) return [];
 
     const byYear = new Map<
       number,
@@ -35,8 +37,16 @@ export default function W8benSection({
     >();
 
     for (const account of portfolio.accounts) {
+      const w8benDate = w8benDateFor(account, portfolio);
       for (const tx of account.transactions) {
-        if (tx.type !== "Dividend" || tx.currency !== "$") continue;
+        if (tx.type !== "Dividend") continue;
+        const country = getCountryFromSymbol(
+          tx.symbol,
+          tx.currency,
+          tx.isin,
+          tx.country
+        );
+        if (country !== "USA") continue;
         const year = parseDate(tx.date).getFullYear();
         const entry = byYear.get(year) ?? {
           preTreatyGrossRon: 0,
@@ -55,7 +65,7 @@ export default function W8benSection({
           year,
           rates
         );
-        if (parseDate(tx.date) >= w8benDate) {
+        if (isPostTreaty(tx, w8benDate)) {
           entry.postTreatyGrossRon += grossRon;
           entry.postTreatyFeeRon += feeRon;
         } else {
@@ -77,7 +87,7 @@ export default function W8benSection({
           d.postTreatyGrossRon * W8BEN_POST_TREATY_RATE,
       }))
       .sort((a, b) => a.year - b.year);
-  }, [w8benDate, portfolio.accounts, rates]);
+  }, [active, portfolio, rates]);
 
   const totalTaxSavedRon = useMemo(
     () => w8benYearlyImpact.reduce((s, d) => s + d.taxSavedRon, 0),
@@ -121,7 +131,7 @@ export default function W8benSection({
     true
   );
 
-  if (!portfolio.w_8ben_activated_at) return null;
+  if (!active) return null;
 
   return (
     <section className="mb-10">
@@ -130,7 +140,7 @@ export default function W8benSection({
           <h2 className="text-lg font-semibold text-white flex items-center gap-2">
             W-8BEN Treaty
             <span className="text-xs font-normal bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded-full">
-              Active since {formatDateStr(portfolio.w_8ben_activated_at)}
+              Active {describeW8benDates(portfolio)}
             </span>
           </h2>
           <p className="text-sm text-muted mt-1">

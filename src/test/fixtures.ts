@@ -67,17 +67,21 @@ export const sell = (
   taxWithheld: opts.tax ?? 0,
 });
 
-/** `perShare` is the dividend per share; `opts.tax` is the tax withheld. */
+/**
+ * `perShare` is the dividend per share; `opts.tax` is the tax withheld and
+ * `opts.commission` a broker charge on the payment.
+ */
 export const dividend = (
   date: string,
   symbol: string,
   shares: number,
   perShare: number,
-  opts: SecurityOpts & { tax?: number } = {}
+  opts: SecurityOpts & { tax?: number; commission?: number } = {}
 ): DividendTransaction => ({
   type: "Dividend",
   ...securityFields(date, symbol, shares, perShare, opts),
   taxWithheld: opts.tax ?? 0,
+  commission: opts.commission ?? 0,
 });
 
 export function interest(
@@ -96,11 +100,25 @@ export function interest(
   };
 }
 
-/** The portfolio.json form of a transaction: one `fee` field for all types. */
-export function toRawTransaction(tx: Transaction): Record<string, unknown> {
+/**
+ * The portfolio.json form of a transaction: one `fee` field for all types.
+ * A dividend's fee is its commission in accounts with dividend_fee
+ * "commission", otherwise its tax.
+ */
+export function toRawTransaction(
+  tx: Transaction,
+  dividendFee: Account["dividend_fee"] = "tax"
+): Record<string, unknown> {
   if (tx.type === "Buy") {
     const { commission, ...rest } = tx;
     return { ...rest, fee: commission };
+  }
+  if (tx.type === "Dividend") {
+    const { commission, taxWithheld, ...rest } = tx;
+    return {
+      ...rest,
+      fee: dividendFee === "commission" ? commission : taxWithheld,
+    };
   }
   const { taxWithheld, ...rest } = tx;
   return { ...rest, fee: taxWithheld };
@@ -112,7 +130,9 @@ export function toRawPortfolio(p: PortfolioData): Record<string, unknown> {
     ...p,
     accounts: p.accounts.map((a) => ({
       ...a,
-      transactions: a.transactions.map(toRawTransaction),
+      transactions: a.transactions.map((t) =>
+        toRawTransaction(t, a.dividend_fee)
+      ),
     })),
   };
 }
@@ -121,9 +141,17 @@ export function account(
   account_name: string,
   transactions: Account["transactions"],
   currency: CurrencySymbol = "$",
-  cash = 0
+  cash = 0,
+  opts: { w8ben?: string; dividendFee?: Account["dividend_fee"] } = {}
 ): Account {
-  return { account_name, cash, currency, transactions };
+  return {
+    account_name,
+    cash,
+    currency,
+    ...(opts.w8ben !== undefined && { w_8ben_activated_at: opts.w8ben }),
+    ...(opts.dividendFee !== undefined && { dividend_fee: opts.dividendFee }),
+    transactions,
+  };
 }
 
 export function portfolio(

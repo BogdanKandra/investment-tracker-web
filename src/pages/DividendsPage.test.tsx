@@ -42,7 +42,7 @@ describe("DividendsPage", () => {
   it("shows the W-8BEN treaty impact on USD dividends", () => {
     renderWithPortfolio(<DividendsPage />);
     expect(screen.getByText("W-8BEN Treaty Active")).toBeVisible();
-    expect(screen.getByText("01 Jan 2025")).toBeVisible();
+    expect(screen.getByText("since 01 Jan 2025")).toBeVisible();
     // The only USD dividend (AAA, $30) is after activation.
     expect(
       screen.getByText(/Post-Treaty \(10% rate\) · 1\s+payments/)
@@ -121,5 +121,64 @@ describe("DividendsPage", () => {
     renderWithPortfolio(<DividendsPage />, { portfolio: p });
     const yieldCell = within(holdingRows()[0]!).getAllByRole("cell")[5]!;
     expect(yieldCell).toHaveTextContent("—");
+  });
+});
+
+describe("DividendsPage per-account settings", () => {
+  it("applies each account's own W-8BEN date and identifies US dividends by country", () => {
+    const p = portfolio([
+      account(
+        "eur",
+        [
+          buy("01-01-2025", "USX", 10, 10, { currency: "€" }),
+          // A US company paying in €: post-treaty from this account's date.
+          dividend("01-06-2025", "USX", 10, 1, {
+            currency: "€",
+            tax: 1,
+            country: "USA",
+          }),
+        ],
+        "€",
+        0,
+        { w8ben: "01-05-2025" }
+      ),
+      account("usd", [
+        buy("01-01-2025", "AAA", 10, 10),
+        // No date on this account and no portfolio default: pre-treaty.
+        dividend("01-06-2025", "AAA", 10, 1, { tax: 3, country: "USA" }),
+      ]),
+    ]);
+    renderWithPortfolio(<DividendsPage />, { portfolio: p });
+    expect(screen.getByText("since 01 May 2025 (eur)")).toBeVisible();
+    expect(
+      screen.getByText(/Post-Treaty \(10% rate\) · 1\s+payments/)
+    ).toBeVisible();
+  });
+
+  it("subtracts a broker's dividend commission from net, not as tax", () => {
+    const p = portfolio([
+      account(
+        "tradeville",
+        [
+          buy("01-01-2025", "TLV.RO", 100, 10, { currency: "RON" }),
+          dividend("01-06-2025", "TLV.RO", 100, 1, {
+            currency: "RON",
+            commission: 1.5,
+          }),
+        ],
+        "RON",
+        0,
+        { dividendFee: "commission" }
+      ),
+    ]);
+    renderWithPortfolio(<DividendsPage />, {
+      portfolio: p,
+      displayCurrency: "RON",
+    });
+    const plain = (s: string | null) => (s ?? "").replace(/\s/g, " ");
+    expect(plain(card("Withholding Tax").textContent)).toContain("RON 0.00");
+    // 100 x 1 RON gross - 1.5 commission
+    expect(plain(card("Net Dividends").textContent)).toContain("RON 98.50");
+    expect(plain(card("Effective Tax Rate").textContent)).toContain("0.0%");
   });
 });

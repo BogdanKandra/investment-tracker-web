@@ -59,7 +59,10 @@ function toRow(tx: Transaction, account: string): EnrichedTx {
     name: tx.name,
     shares: tx.shares,
     price: tx.price,
-    total: tx.type === "Buy" ? value + tx.commission : value - tx.taxWithheld,
+    total:
+      tx.type === "Buy"
+        ? value + tx.commission
+        : value - tx.taxWithheld - (tx.type === "Dividend" ? tx.commission : 0),
   };
 }
 

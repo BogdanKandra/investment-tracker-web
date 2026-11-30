@@ -13,6 +13,7 @@ const TRANSACTION_TYPES: readonly TransactionType[] = [
   "Interest",
 ];
 const MAX_REPORTED_ERRORS = 20;
+const DIVIDEND_FEE_MEANINGS: readonly string[] = ["tax", "commission"];
 
 export class PortfolioValidationError extends Error {
   readonly problems: string[];
@@ -106,6 +107,16 @@ export function validatePortfolio(data: unknown): PortfolioData {
       str(acct, "account_name", ap);
       num(acct, "cash", ap);
       currency(acct, "currency", ap);
+      date(acct, "w_8ben_activated_at", ap, true);
+      if (
+        acct.dividend_fee !== undefined &&
+        !DIVIDEND_FEE_MEANINGS.includes(acct.dividend_fee as string)
+      ) {
+        fail(
+          `${ap}.dividend_fee`,
+          `expected one of ${DIVIDEND_FEE_MEANINGS.join(", ")}`
+        );
+      }
       if (!Array.isArray(acct.transactions)) {
         return fail(`${ap}.transactions`, "expected an array");
       }
@@ -154,7 +165,8 @@ export function validatePortfolio(data: unknown): PortfolioData {
 
 /**
  * Maps the file's single `fee` field to the named field for each type:
- * Buy -> commission, Sell/Dividend/Interest -> taxWithheld. Returns a copy;
+ * Buy -> commission, Sell/Dividend/Interest -> taxWithheld; for dividends
+ * in accounts with dividend_fee "commission", -> commission. Returns a copy;
  * the input is assumed valid.
  */
 function normalizePortfolio(data: Json): PortfolioData {
@@ -162,9 +174,13 @@ function normalizePortfolio(data: Json): PortfolioData {
     ...acct,
     transactions: (acct.transactions as Json[]).map((tx) => {
       const { fee, ...rest } = tx;
-      return tx.type === "Buy"
-        ? { ...rest, commission: fee }
-        : { ...rest, taxWithheld: fee };
+      if (tx.type === "Buy") return { ...rest, commission: fee };
+      if (tx.type === "Dividend") {
+        return acct.dividend_fee === "commission"
+          ? { ...rest, commission: fee, taxWithheld: 0 }
+          : { ...rest, commission: 0, taxWithheld: fee };
+      }
+      return { ...rest, taxWithheld: fee };
     }),
   }));
   return { ...data, accounts } as unknown as PortfolioData;

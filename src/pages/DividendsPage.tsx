@@ -16,19 +16,18 @@ import AccountSelect from "../components/common/AccountSelect";
 import CurrencySelect from "../components/common/CurrencySelect";
 import { formatCurrency, convertCurrency } from "../utils/currency";
 import { parseDate, formatDateStr } from "../utils/dates";
-import type { Transaction, DividendTransaction } from "../types";
+import { dividendNet, type DividendTransaction } from "../types";
 import SortableTh from "../components/common/SortableTh";
 import { tooltipStyle } from "../components/charts/chartStyles";
 import {
   W8BEN_PRE_TREATY_RATE,
   W8BEN_POST_TREATY_RATE,
+  describeW8benDates,
+  getCountryFromSymbol,
+  hasW8ben,
+  isPostTreaty,
+  w8benDateFor,
 } from "../data/taxCalculator";
-
-/** USD payments on or after the W-8BEN activation date get the treaty rate. */
-function isPostTreaty(tx: Transaction, w8benDate: Date): boolean {
-  if (tx.currency !== "$") return false;
-  return parseDate(tx.date) >= w8benDate;
-}
 
 interface DividendBySymbol {
   symbol: string;
@@ -62,22 +61,23 @@ export default function DividendsPage() {
     rates,
   } = usePortfolio();
 
-  const w8benDate = useMemo(() => {
-    if (!portfolio.w_8ben_activated_at) return null;
-    return parseDate(portfolio.w_8ben_activated_at);
-  }, [portfolio.w_8ben_activated_at]);
+  const anyW8ben = hasW8ben(portfolio);
 
   const dividendTxs = useMemo(() => {
-    const txs: (DividendTransaction & { account: string })[] = [];
+    const txs: (DividendTransaction & {
+      account: string;
+      w8benDate: Date | null;
+    })[] = [];
     for (const acct of filteredAccounts) {
+      const w8benDate = w8benDateFor(acct, portfolio);
       for (const tx of acct.transactions) {
         if (tx.type === "Dividend") {
-          txs.push({ ...tx, account: acct.account_name });
+          txs.push({ ...tx, account: acct.account_name, w8benDate });
         }
       }
     }
     return txs;
-  }, [filteredAccounts]);
+  }, [filteredAccounts, portfolio]);
 
   const totalGross = useMemo(
     () =>
@@ -106,7 +106,18 @@ export default function DividendsPage() {
     [dividendTxs, displayCurrency, rates]
   );
 
-  const totalNet = totalGross - totalFees;
+  // Broker charges on dividend payments (accounts with dividend_fee "commission").
+  const totalCommission = useMemo(
+    () =>
+      dividendTxs.reduce(
+        (s, t) =>
+          s + convertCurrency(t.commission, t.currency, displayCurrency, rates),
+        0
+      ),
+    [dividendTxs, displayCurrency, rates]
+  );
+
+  const totalNet = totalGross - totalFees - totalCommission;
   const effectiveTaxRate = totalGross > 0 ? totalFees / totalGross : 0;
 
   const totalInvested = useMemo(() => {
@@ -126,7 +137,7 @@ export default function DividendsPage() {
     totalInvested > 0 ? (totalNet / totalInvested) * 100 : 0;
 
   const treatyStats = useMemo(() => {
-    if (!w8benDate) return null;
+    if (!anyW8ben) return null;
 
     let preTreatyGross = 0;
     let preTreatyFee = 0;
@@ -135,7 +146,13 @@ export default function DividendsPage() {
     let postTreatyCount = 0;
 
     for (const tx of dividendTxs) {
-      if (tx.currency !== "$") continue;
+      const country = getCountryFromSymbol(
+        tx.symbol,
+        tx.currency,
+        tx.isin,
+        tx.country
+      );
+      if (country !== "USA") continue;
       const gross = convertCurrency(
         tx.shares * tx.price,
         tx.currency,
@@ -148,7 +165,7 @@ export default function DividendsPage() {
         displayCurrency,
         rates
       );
-      if (isPostTreaty(tx, w8benDate)) {
+      if (isPostTreaty(tx, tx.w8benDate)) {
         postTreatyGross += gross;
         postTreatyFee += fee;
         postTreatyCount += 1;
@@ -174,7 +191,7 @@ export default function DividendsPage() {
       postTreatyCount,
       taxSaved,
     };
-  }, [w8benDate, dividendTxs, displayCurrency, rates]);
+  }, [anyW8ben, dividendTxs, displayCurrency, rates]);
 
   const investedBySymbol = useMemo(() => {
     const map = new Map<string, number>();
@@ -206,10 +223,16 @@ export default function DividendsPage() {
         displayCurrency,
         rates
       );
+      const net = convertCurrency(
+        dividendNet(tx),
+        tx.currency,
+        displayCurrency,
+        rates
+      );
       if (existing) {
         existing.grossAmount += gross;
         existing.fees += fee;
-        existing.netAmount += gross - fee;
+        existing.netAmount += net;
         existing.count += 1;
         if (parseDate(tx.date) > parseDate(existing.lastPayment)) {
           existing.lastPayment = tx.date;
@@ -220,7 +243,7 @@ export default function DividendsPage() {
           name: tx.name,
           grossAmount: gross,
           fees: fee,
-          netAmount: gross - fee,
+          netAmount: net,
           count: 1,
           lastPayment: tx.date,
           yieldOnCost: null,
@@ -268,7 +291,7 @@ export default function DividendsPage() {
       const date = parseDate(tx.date);
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
       const net = convertCurrency(
-        tx.shares * tx.price - tx.taxWithheld,
+        dividendNet(tx),
         tx.currency,
         displayCurrency,
         rates
@@ -292,7 +315,7 @@ export default function DividendsPage() {
         rates
       );
       entry.net += convertCurrency(
-        tx.shares * tx.price - tx.taxWithheld,
+        dividendNet(tx),
         tx.currency,
         displayCurrency,
         rates
@@ -342,7 +365,7 @@ export default function DividendsPage() {
       </div>
 
       {/* W-8BEN Status Banner */}
-      {portfolio.w_8ben_activated_at && (
+      {anyW8ben && (
         <div className="mb-6 bg-blue-500/10 border border-blue-500/30 rounded-xl p-4 flex items-start gap-3">
           <div className="mt-0.5 text-blue-400 text-lg leading-none">
             &#9873;
@@ -352,9 +375,9 @@ export default function DividendsPage() {
               W-8BEN Treaty Active
             </div>
             <div className="text-xs text-blue-400/80">
-              Activated on{" "}
+              Activated{" "}
               <span className="font-medium text-blue-300">
-                {formatDateStr(portfolio.w_8ben_activated_at)}
+                {describeW8benDates(portfolio)}
               </span>
               . US dividend withholding reduced from{" "}
               <span className="font-medium text-blue-300">
@@ -797,7 +820,7 @@ export default function DividendsPage() {
             {recentPayments.length > 0 ? (
               recentPayments.map((tx, i) => {
                 const net = convertCurrency(
-                  tx.shares * tx.price - tx.taxWithheld,
+                  dividendNet(tx),
                   tx.currency,
                   displayCurrency,
                   rates
