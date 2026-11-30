@@ -134,6 +134,7 @@ export default function TransactionsEditor({
           raw={raw}
           initial={formFromRaw(editingTx, mode.ref.account)}
           existing={editingTx}
+          editingRef={mode.ref}
           title="Edit transaction"
           submitLabel="Save changes"
           busy={busy}
@@ -199,7 +200,8 @@ export default function TransactionsEditor({
               <th className="py-2 px-3">Date</th>
               <th className="py-2 px-3">Account</th>
               <th className="py-2 px-3">Type</th>
-              <th className="py-2 px-3">Symbol / note</th>
+              <th className="py-2 px-3">Symbol</th>
+              <th className="py-2 px-3">Note</th>
               <th className="py-2 px-3 text-right">Shares</th>
               <th className="py-2 px-3 text-right">Price / amount</th>
               <th className="py-2 px-3 text-right">Fee</th>
@@ -222,8 +224,11 @@ export default function TransactionsEditor({
                   </td>
                   <td className="py-2 px-3 text-muted">{r.ref.account}</td>
                   <td className="py-2 px-3 text-white">{r.tx.type}</td>
-                  <td className="py-2 px-3 text-white truncate max-w-[220px]">
-                    {r.tx.symbol ?? r.tx.note}
+                  <td className="py-2 px-3 text-white font-medium">
+                    {r.tx.symbol ?? "—"}
+                  </td>
+                  <td className="py-2 px-3 text-muted truncate max-w-[200px]">
+                    {r.tx.note || "—"}
                   </td>
                   <td className="py-2 px-3 text-right">
                     {r.tx.shares !== undefined

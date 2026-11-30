@@ -11,9 +11,12 @@ import type { RawPortfolio, RawTransaction } from "../../data/rawPortfolio";
 import {
   feeLabel,
   isSecurityType,
+  noteOptions,
   rawFromForm,
+  suggestNote,
   symbolDirectory,
   type FormErrors,
+  type FormRef,
   type TransactionFormValues,
 } from "./formModel";
 
@@ -27,6 +30,8 @@ interface TransactionFormProps {
   initial: TransactionFormValues;
   /** The transaction being edited, so unknown keys are kept. */
   existing?: RawTransaction;
+  /** Its position, so it doesn't count toward the holding it changes. */
+  editingRef?: FormRef;
   title: string;
   submitLabel: string;
   busy: boolean;
@@ -73,30 +78,53 @@ export default function TransactionForm({
   raw,
   initial,
   existing,
+  editingRef,
   title,
   submitLabel,
   busy,
   onSubmit,
   onCancel,
 }: TransactionFormProps) {
-  const [values, setValues] = useState(initial);
+  // The note follows the other fields (see suggestNote) until the user types
+  // in it; an existing transaction's non-empty note counts as typed.
+  const [noteTouched, setNoteTouched] = useState(() => !!existing?.note);
+  const withNote = (v: TransactionFormValues, touched: boolean) =>
+    touched ? v : { ...v, note: suggestNote(raw, v, editingRef) };
+  const [values, setValues] = useState(() =>
+    withNote(initial, !!existing?.note)
+  );
   const [errors, setErrors] = useState<FormErrors>({});
   const uid = useId();
   const id = (field: string) => `${uid}-${field}`;
 
   const directory = useMemo(() => symbolDirectory(raw), [raw]);
+  const notes = useMemo(
+    () => noteOptions(raw, values.type),
+    [raw, values.type]
+  );
   const account = raw.accounts.find((a) => a.account_name === values.account);
   const security = isSecurityType(values.type);
+
+  /** Applies a change and refreshes the suggested note. */
+  const update = (
+    change: (v: TransactionFormValues) => TransactionFormValues
+  ) => setValues((v) => withNote(change(v), noteTouched));
 
   const set = <K extends keyof TransactionFormValues>(
     key: K,
     value: TransactionFormValues[K]
-  ) => setValues((v) => ({ ...v, [key]: value }));
+  ) => update((v) => ({ ...v, [key]: value }));
+
+  const onNote = (note: string) => {
+    // Clearing the note hands it back to the suggestions.
+    setNoteTouched(note !== "");
+    setValues((v) => ({ ...v, note }));
+  };
 
   // Picking a known symbol fills in its details if they are still empty.
   const onSymbol = (symbol: string) => {
     const info = directory.get(symbol.trim().toUpperCase());
-    setValues((v) => ({
+    update((v) => ({
       ...v,
       symbol,
       ...(info && {
@@ -152,7 +180,7 @@ export default function TransactionForm({
               const next = raw.accounts.find(
                 (a) => a.account_name === e.target.value
               );
-              setValues((v) => ({
+              update((v) => ({
                 ...v,
                 account: e.target.value,
                 currency: next?.currency ?? v.currency,
@@ -313,13 +341,28 @@ export default function TransactionForm({
           </Field>
         )}
         <div className="sm:col-span-2">
-          <Field id={id("note")} label="Note">
+          <Field
+            id={id("note")}
+            label="Note"
+            hint={
+              noteTouched
+                ? undefined
+                : "Filled in from the other fields until you type here"
+            }
+          >
             <input
               id={id("note")}
+              list={id("notes")}
               value={values.note}
-              onChange={(e) => set("note", e.target.value)}
+              onChange={(e) => onNote(e.target.value)}
               className={inputClass}
+              autoComplete="off"
             />
+            <datalist id={id("notes")}>
+              {notes.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
           </Field>
         </div>
       </div>

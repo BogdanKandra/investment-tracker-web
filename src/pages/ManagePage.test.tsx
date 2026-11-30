@@ -80,7 +80,7 @@ describe("ManagePage", () => {
       price: 155.5,
       currency: "$",
       fee: 1,
-      note: "",
+      note: "Accumulation", // usd_broker already holds AAA
       country: "USA",
     });
     expect(saves[0]!.updated_at).toBe("30-11-2026");
@@ -99,6 +99,8 @@ describe("ManagePage", () => {
     await user.selectOptions(f.getByLabelText("Account"), "eur_broker");
     expect(f.getByLabelText("Currency")).toHaveValue("€"); // follows the account
     await user.type(f.getByLabelText("Amount"), "4.2");
+    expect(f.getByLabelText("Note")).toHaveValue("Free Funds Interest");
+    await user.clear(f.getByLabelText("Note"));
     await user.type(f.getByLabelText("Note"), "Free funds");
     await user.click(f.getByRole("button", { name: "Add" }));
 
@@ -388,5 +390,128 @@ describe("ManagePage with the real provider and the dev-server API", () => {
     expect(requests.filter((r) => r.method === "PUT")[1]!.body).toMatchObject({
       version: "v2",
     });
+  });
+});
+
+describe("ManagePage note suggestions", () => {
+  // Sample: usd_broker holds 15 AAA; DDD was bought and fully sold.
+  it("suggests Initiation or Accumulation for a Buy", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    const note = f.getByLabelText("Note");
+    expect(note).toHaveValue("Initiation");
+    await user.type(f.getByLabelText("Symbol"), "AAA");
+    expect(note).toHaveValue("Accumulation");
+    // DDD is no longer held, so buying it again starts a new position.
+    await user.clear(f.getByLabelText("Symbol"));
+    await user.type(f.getByLabelText("Symbol"), "DDD");
+    expect(note).toHaveValue("Initiation");
+  });
+
+  it("suggests Total or Partial Sell from the shares held", async () => {
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.selectOptions(f.getByLabelText("Type"), "Sell");
+    await user.type(f.getByLabelText("Symbol"), "AAA");
+    await user.type(f.getByLabelText("Shares"), "5");
+    expect(f.getByLabelText("Note")).toHaveValue("Partial Sell");
+    await user.type(f.getByLabelText("Shares"), "{Backspace}15");
+    expect(f.getByLabelText("Note")).toHaveValue("Total Sell");
+    await user.type(f.getByLabelText("Price"), "160");
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(last(usd(saves[0]!))).toMatchObject({
+      type: "Sell",
+      shares: 15,
+      note: "Total Sell",
+    });
+  });
+
+  it("leaves a dividend's note empty and reuses an account's interest note", async () => {
+    const p = portfolio([
+      account("xtb", [buy("01-01-2025", "AAA", 1, 1)]),
+      account("savings", [], "RON"),
+    ]);
+    // Give the savings account a previous interest payment with its own note.
+    const raw = toRawPortfolio(p) as unknown as RawPortfolio;
+    raw.accounts[1]!.transactions.push({
+      date: "31-10-2026",
+      type: "Interest",
+      amount: 5,
+      currency: "RON",
+      fee: 0.5,
+      note: "Savings Account Interest",
+    });
+    const { validatePortfolio } = await import("../data/validatePortfolio");
+    renderWithPortfolio(<ManagePage />, {
+      portfolio: validatePortfolio(raw),
+      editable: true,
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.selectOptions(f.getByLabelText("Type"), "Dividend");
+    expect(f.getByLabelText("Note")).toHaveValue("");
+    await user.selectOptions(f.getByLabelText("Type"), "Interest");
+    expect(f.getByLabelText("Note")).toHaveValue("Free Funds Interest");
+    await user.selectOptions(f.getByLabelText("Account"), "savings");
+    expect(f.getByLabelText("Note")).toHaveValue("Savings Account Interest");
+  });
+
+  it("stops suggesting once a note is typed, and resumes if it is cleared", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    const note = f.getByLabelText("Note");
+    await user.clear(note);
+    await user.type(note, "Bought the dip");
+    await user.type(f.getByLabelText("Symbol"), "AAA");
+    expect(note).toHaveValue("Bought the dip");
+    await user.clear(note);
+    await user.type(f.getByLabelText("Symbol"), "{Backspace}");
+    expect(note).toHaveValue("Initiation"); // "AA" isn't held
+  });
+
+  it("keeps an existing transaction's note when editing", async () => {
+    const p = portfolio([
+      account("xtb", [
+        buy("01-01-2025", "AAA", 10, 1, { note: "Initiation" }),
+        buy("01-02-2025", "AAA", 5, 1, { note: "My own note" }),
+      ]),
+    ]);
+    renderWithPortfolio(<ManagePage />, { portfolio: p, editable: true });
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "Edit Buy AAA on 01 Feb 2025" })
+    );
+    const f = within(form("Edit transaction"));
+    await user.type(f.getByLabelText("Shares"), "0");
+    expect(f.getByLabelText("Note")).toHaveValue("My own note");
+  });
+
+  it("offers notes already used with the type", async () => {
+    const p = portfolio([
+      account("xtb", [
+        buy("01-01-2025", "AAA", 10, 1, { note: "Initiation" }),
+        buy("01-02-2025", "AAA", 5, 1, { note: "Accumulation" }),
+      ]),
+    ]);
+    renderWithPortfolio(<ManagePage />, { portfolio: p, editable: true });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const note = within(form("Add transaction")).getByLabelText("Note");
+    const list = document.getElementById(note.getAttribute("list")!)!;
+    expect(
+      [...list.querySelectorAll("option")].map((o) => o.value).sort()
+    ).toEqual(["Accumulation", "Initiation"]);
+  });
+
+  it("shows symbol and note in separate columns", () => {
+    setup();
+    const header = screen
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(header).toEqual(expect.arrayContaining(["Symbol", "Note"]));
   });
 });

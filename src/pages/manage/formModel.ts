@@ -200,6 +200,100 @@ export function rawFromForm(
   return { tx: { ...core, ...extra } as RawTransaction, errors };
 }
 
+const EPSILON = 1e-9;
+
+/** Where a transaction being edited sits, so it isn't counted twice. */
+export interface FormRef {
+  account: string;
+  index: number;
+}
+
+/**
+ * Shares of `symbol` held in an account from its transactions dated on or
+ * before `date` (DD-MM-YYYY), leaving out the one being edited.
+ */
+function sharesHeld(
+  p: RawPortfolio,
+  account: string,
+  symbol: string,
+  date: string,
+  exclude?: FormRef
+): number {
+  const acct = p.accounts.find((a) => a.account_name === account);
+  if (!acct || !symbol) return 0;
+  const [d, m, y] = date.split("-").map(Number);
+  const limit = new Date(y!, m! - 1, d).getTime();
+  let held = 0;
+  acct.transactions.forEach((t, i) => {
+    if (exclude && exclude.account === account && exclude.index === i) return;
+    if (t.symbol !== symbol || (t.type !== "Buy" && t.type !== "Sell")) return;
+    const [td, tm, ty] = t.date.split("-").map(Number);
+    if (new Date(ty!, tm! - 1, td).getTime() > limit) return;
+    held += t.type === "Buy" ? (t.shares ?? 0) : -(t.shares ?? 0);
+  });
+  return held;
+}
+
+/**
+ * The note this kind of transaction usually gets:
+ *  - Buy: "Accumulation" if the account already holds the symbol, else
+ *    "Initiation";
+ *  - Sell: "Total Sell" if it sells everything held, else "Partial Sell";
+ *  - Dividend: empty;
+ *  - Interest: the note of the account's latest interest payment (e.g.
+ *    "Savings Account Interest"), else "Free Funds Interest".
+ */
+export function suggestNote(
+  p: RawPortfolio,
+  f: TransactionFormValues,
+  exclude?: FormRef
+): string {
+  const symbol = f.symbol.trim().toUpperCase();
+  const date = isRealDate(f.date) ? toFileDate(f.date) : "31-12-9999";
+  switch (f.type) {
+    case "Buy":
+      return sharesHeld(p, f.account, symbol, date, exclude) > EPSILON
+        ? "Accumulation"
+        : "Initiation";
+    case "Sell": {
+      const held = sharesHeld(p, f.account, symbol, date, exclude);
+      const selling = parseNumber(f.shares);
+      return selling !== null && held > EPSILON && held - selling <= EPSILON
+        ? "Total Sell"
+        : "Partial Sell";
+    }
+    case "Dividend":
+      return "";
+    case "Interest": {
+      const acct = p.accounts.find((a) => a.account_name === f.account);
+      const notes = (acct?.transactions ?? [])
+        .filter(
+          (t, i) =>
+            t.type === "Interest" &&
+            t.note &&
+            !(exclude?.account === f.account && exclude.index === i)
+        )
+        .map((t) => t.note);
+      return notes[notes.length - 1] ?? "Free Funds Interest";
+    }
+  }
+}
+
+/** Notes already used with this transaction type, most frequent first. */
+export function noteOptions(p: RawPortfolio, type: TransactionType): string[] {
+  const counts = new Map<string, number>();
+  for (const a of p.accounts) {
+    for (const t of a.transactions) {
+      if (t.type === type && t.note) {
+        counts.set(t.note, (counts.get(t.note) ?? 0) + 1);
+      }
+    }
+  }
+  return [...counts]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([note]) => note);
+}
+
 export interface SymbolInfo {
   name: string;
   currency: CurrencySymbol;
