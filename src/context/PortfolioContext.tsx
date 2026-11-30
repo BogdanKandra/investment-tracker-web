@@ -1,11 +1,20 @@
-import { useState, useEffect, useMemo, type ReactNode } from "react";
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  type ReactNode,
+} from "react";
 import type {
   PortfolioData,
   CurrencySymbol,
   ExchangeRates,
   RatesStatus,
 } from "../types";
-import { loadPortfolio } from "../data/portfolioLoader";
+import { loadPortfolio, type EditablePortfolio } from "../data/portfolioLoader";
+import { applyEdit } from "../data/portfolioEdits";
+import type { RawPortfolio } from "../data/rawPortfolio";
+import { savePortfolioFile } from "../api/portfolioFile";
 import {
   getCurrentHoldings,
   getFormerHoldings,
@@ -28,10 +37,14 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     asOf: null,
   });
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [editable, setEditable] = useState<EditablePortfolio | null>(null);
 
   useEffect(() => {
     loadPortfolio()
-      .then(setPortfolio)
+      .then((loaded) => {
+        setPortfolio(loaded.portfolio);
+        setEditable(loaded.editable);
+      })
       .catch((err: unknown) => {
         console.error(err);
         setLoadError(err instanceof Error ? err.message : String(err));
@@ -68,6 +81,19 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     [portfolio, selectedAccount]
   );
 
+  // Validates the edit, writes the file through the dev server, then shows
+  // the new data. Throws (and changes nothing) if any step fails.
+  const updatePortfolio = useCallback(
+    async (edit: (raw: RawPortfolio) => RawPortfolio) => {
+      if (!editable) throw new Error("Editing needs the dev server.");
+      const next = applyEdit(editable.raw, edit);
+      const saved = await savePortfolioFile(next.raw, editable.version);
+      setEditable({ raw: next.raw, version: saved.version, file: saved.file });
+      setPortfolio(next.portfolio);
+    },
+    [editable]
+  );
+
   if (loadError) {
     return (
       <div className="p-6 text-sm text-red-400">
@@ -93,6 +119,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     currentHoldings,
     formerHoldings,
     allCurrencies: DISPLAY_CURRENCIES,
+    editing: editable
+      ? { raw: editable.raw, file: editable.file, update: updatePortfolio }
+      : null,
   };
 
   return (

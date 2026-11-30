@@ -1,0 +1,392 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import ManagePage from "./ManagePage";
+import { PortfolioProvider } from "../context/PortfolioContext";
+import { renderWithPortfolio } from "../test/renderWithPortfolio";
+import {
+  account,
+  buy,
+  dividend,
+  portfolio,
+  toRawPortfolio,
+} from "../test/fixtures";
+import { samplePortfolio } from "../test/samplePortfolio";
+import { PortfolioSaveError } from "../api/portfolioFile";
+import type { RawPortfolio } from "../data/rawPortfolio";
+
+// Sample accounts: usd_broker ($, 6 transactions), eur_broker (€, 3).
+// "Today" is 30 Nov 2026, so new transactions default to that date and go
+// last in their account.
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 30));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function setup(
+  options: { onSave?: (raw: RawPortfolio) => void | Promise<void> } = {}
+) {
+  const saves: RawPortfolio[] = [];
+  const onSave =
+    options.onSave ??
+    ((raw: RawPortfolio) => {
+      saves.push(raw);
+    });
+  renderWithPortfolio(<ManagePage />, { editable: true, onSave });
+  return { saves, user: userEvent.setup() };
+}
+
+const form = (name: string) => screen.getByRole("form", { name });
+const usd = (raw: RawPortfolio) => raw.accounts[0]!.transactions;
+const last = <T,>(xs: T[]): T | undefined => xs[xs.length - 1];
+
+describe("ManagePage", () => {
+  it("explains that editing needs the dev server when read-only", () => {
+    renderWithPortfolio(<ManagePage />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Editing needs the local dev server"
+    );
+    expect(
+      screen.queryByRole("button", { name: "Add transaction" })
+    ).toBeNull();
+  });
+
+  it("adds a Buy, prefilling details of a known symbol", async () => {
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    expect(f.getByLabelText("Account")).toHaveValue("usd_broker");
+    await user.type(f.getByLabelText("Symbol"), "AAA");
+    expect(f.getByLabelText("Name")).toHaveValue("Alpha Corp");
+    await user.type(f.getByLabelText("Shares"), "2");
+    await user.type(f.getByLabelText("Price"), "155,5");
+    await user.clear(f.getByLabelText("Commission"));
+    await user.type(f.getByLabelText("Commission"), "1");
+    await user.click(f.getByRole("button", { name: "Add" }));
+
+    expect(saves).toHaveLength(1);
+    const added = last(usd(saves[0]!));
+    expect(added).toEqual({
+      date: "30-11-2026",
+      type: "Buy",
+      symbol: "AAA",
+      name: "Alpha Corp",
+      shares: 2,
+      price: 155.5,
+      currency: "$",
+      fee: 1,
+      note: "",
+      country: "USA",
+    });
+    expect(saves[0]!.updated_at).toBe("30-11-2026");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Added Buy AAA on 30 Nov 2026."
+    );
+    expect(screen.queryByRole("form", { name: "Add transaction" })).toBeNull();
+  });
+
+  it("adds Interest with an amount instead of security fields", async () => {
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.selectOptions(f.getByLabelText("Type"), "Interest");
+    expect(f.queryByLabelText("Symbol")).toBeNull();
+    await user.selectOptions(f.getByLabelText("Account"), "eur_broker");
+    expect(f.getByLabelText("Currency")).toHaveValue("€"); // follows the account
+    await user.type(f.getByLabelText("Amount"), "4.2");
+    await user.type(f.getByLabelText("Note"), "Free funds");
+    await user.click(f.getByRole("button", { name: "Add" }));
+
+    expect(last(saves[0]!.accounts[1]!.transactions)).toEqual({
+      date: "30-11-2026",
+      type: "Interest",
+      amount: 4.2,
+      currency: "€",
+      fee: 0,
+      note: "Free funds",
+    });
+  });
+
+  it("shows field errors and saves nothing for an incomplete form", async () => {
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(saves).toHaveLength(0);
+    expect(f.getByText("Symbol is required.")).toBeVisible();
+    expect(f.getByLabelText("Shares")).toHaveAttribute("aria-invalid", "true");
+    expect(f.getByText("Shares must be a number above zero.")).toBeVisible();
+  });
+
+  it("edits a transaction and re-sorts it by date", async () => {
+    const { saves, user } = setup();
+    await user.click(
+      screen.getByRole("button", { name: "Edit Sell DDD on 01 Mar 2025" })
+    );
+    const f = within(form("Edit transaction"));
+    expect(f.getByLabelText("Price")).toHaveValue("75");
+    expect(f.getByLabelText("Tax withheld")).toHaveValue("3");
+    await user.clear(f.getByLabelText("Price"));
+    await user.type(f.getByLabelText("Price"), "80");
+    fireEvent.change(f.getByLabelText("Date"), {
+      target: { value: "2026-01-15" },
+    });
+    await user.click(f.getByRole("button", { name: "Save changes" }));
+
+    const txs = usd(saves[0]!);
+    expect(txs).toHaveLength(6);
+    // Moved after the 2025 entries.
+    expect(last(txs)).toMatchObject({
+      date: "15-01-2026",
+      type: "Sell",
+      symbol: "DDD",
+      price: 80,
+      fee: 3,
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Saved Sell DDD on 15 Jan 2026."
+    );
+  });
+
+  it("moves a transaction to another account", async () => {
+    const { saves, user } = setup();
+    await user.click(
+      screen.getByRole("button", { name: "Edit Interest on 31 Dec 2025" })
+    );
+    const f = within(form("Edit transaction"));
+    await user.selectOptions(f.getByLabelText("Account"), "eur_broker");
+    await user.click(f.getByRole("button", { name: "Save changes" }));
+    expect(usd(saves[0]!)).toHaveLength(5);
+    expect(last(saves[0]!.accounts[1]!.transactions)).toMatchObject({
+      type: "Interest",
+    });
+  });
+
+  it("deletes a transaction only after confirming", async () => {
+    const { saves, user } = setup();
+    await user.click(
+      screen.getByRole("button", { name: "Delete Buy CCC on 06 Feb 2025" })
+    );
+    expect(saves).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(saves).toHaveLength(0);
+
+    await user.click(
+      screen.getByRole("button", { name: "Delete Buy CCC on 06 Feb 2025" })
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Confirm delete Buy CCC on 06 Feb 2025",
+      })
+    );
+    expect(saves[0]!.accounts[1]!.transactions.map((t) => t.symbol)).toEqual([
+      "BBB",
+      "BBB",
+    ]);
+    expect(screen.queryByRole("button", { name: /Buy CCC/ })).toBeNull();
+  });
+
+  it("names the dividend fee by the account's setting", async () => {
+    const p = portfolio([
+      account(
+        "tradeville",
+        [
+          dividend("01-06-2025", "TLV.RO", 10, 1, {
+            currency: "RON",
+            commission: 0.2,
+          }),
+        ],
+        "RON",
+        0,
+        { dividendFee: "commission" }
+      ),
+      account("xtb", [buy("01-01-2025", "AAA", 1, 1)]),
+    ]);
+    renderWithPortfolio(<ManagePage />, { portfolio: p, editable: true });
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", {
+        name: "Edit Dividend TLV.RO on 01 Jun 2025",
+      })
+    );
+    const f = within(form("Edit transaction"));
+    expect(f.getByLabelText("Broker commission")).toHaveValue("0.2");
+    await user.selectOptions(f.getByLabelText("Account"), "xtb");
+    expect(f.getByLabelText("Tax withheld")).toBeVisible();
+  });
+
+  it("keeps the form open and explains when the save is refused", async () => {
+    const { user } = setup({
+      onSave: () => {
+        throw new PortfolioSaveError(
+          "The portfolio file changed on disk since it was loaded. Reload the page and try again.",
+          409
+        );
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.selectOptions(f.getByLabelText("Type"), "Interest");
+    await user.type(f.getByLabelText("Amount"), "1");
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Not saved. The portfolio file changed on disk"
+    );
+    expect(form("Add transaction")).toBeVisible();
+  });
+
+  it("edits account settings, adds and deletes accounts", async () => {
+    const { saves, user } = setup();
+    await user.click(
+      screen.getByRole("button", { name: "Edit account usd_broker" })
+    );
+    let f = within(form("Edit account usd_broker"));
+    await user.clear(f.getByLabelText("Cash"));
+    await user.type(f.getByLabelText("Cash"), "750.25");
+    fireEvent.change(f.getByLabelText("W-8BEN date"), {
+      target: { value: "2026-01-02" },
+    });
+    await user.click(f.getByRole("button", { name: "Save changes" }));
+    expect(saves[0]!.accounts[0]).toMatchObject({
+      account_name: "usd_broker",
+      cash: 750.25,
+      w_8ben_activated_at: "02-01-2026",
+    });
+    expect(saves[0]!.accounts[0]).not.toHaveProperty("dividend_fee");
+
+    await user.click(screen.getByRole("button", { name: "Add account" }));
+    f = within(form("Add account"));
+    await user.type(f.getByLabelText("Account name"), "tradeville");
+    await user.selectOptions(f.getByLabelText("Currency"), "RON");
+    await user.selectOptions(
+      f.getByLabelText("Dividend fee means"),
+      "commission"
+    );
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(saves[1]!.accounts[2]).toEqual({
+      account_name: "tradeville",
+      cash: 0,
+      currency: "RON",
+      dividend_fee: "commission",
+      transactions: [],
+    });
+
+    // Accounts with transactions can't be deleted; the new empty one can.
+    expect(
+      screen.getByRole("button", { name: "Delete account usd_broker" })
+    ).toBeDisabled();
+    await user.click(
+      screen.getByRole("button", { name: "Delete account tradeville" })
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirm delete account tradeville" })
+    );
+    expect(saves[2]!.accounts.map((a) => a.account_name)).toEqual([
+      "usd_broker",
+      "eur_broker",
+    ]);
+  });
+
+  it("refuses a duplicate account name", async () => {
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add account" }));
+    const f = within(form("Add account"));
+    await user.type(f.getByLabelText("Account name"), "eur_broker");
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(saves).toHaveLength(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      'An account named "eur_broker" already exists.'
+    );
+  });
+
+  it("filters the list", async () => {
+    const { user } = setup();
+    expect(screen.getByText("9 transactions")).toBeVisible();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Filter by type" }),
+      "Dividend"
+    );
+    expect(screen.getByText("2 transactions")).toBeVisible();
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search symbol, name or note" }),
+      "beta"
+    );
+    expect(screen.getByText("1 transactions")).toBeVisible();
+  });
+});
+
+describe("ManagePage with the real provider and the dev-server API", () => {
+  it("loads the file through the API and saves with its version", async () => {
+    const raw = toRawPortfolio(samplePortfolio);
+    const requests: Array<{ method: string; body?: unknown }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("exchangerate-api.com"))
+          return Response.json({}, { status: 503 });
+        if (url === "/api/portfolio") {
+          const method = init?.method ?? "GET";
+          requests.push({
+            method,
+            body: init?.body ? JSON.parse(String(init.body)) : undefined,
+          });
+          return method === "PUT"
+            ? Response.json({ file: "portfolio.json", version: "v2" })
+            : Response.json({
+                file: "portfolio.json",
+                version: "v1",
+                data: raw,
+              });
+        }
+        return Response.json({}, { status: 404 });
+      })
+    );
+    render(
+      <MemoryRouter>
+        <PortfolioProvider>
+          <ManagePage />
+        </PortfolioProvider>
+      </MemoryRouter>
+    );
+    const user = userEvent.setup();
+    expect(await screen.findByText("data/portfolio.json")).toBeVisible();
+
+    await user.click(
+      screen.getByRole("button", { name: "Delete Buy CCC on 06 Feb 2025" })
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Confirm delete Buy CCC on 06 Feb 2025",
+      })
+    );
+    expect(
+      await screen.findByText("Deleted Buy CCC on 06 Feb 2025.")
+    ).toBeVisible();
+
+    const put = requests.find((r) => r.method === "PUT")!;
+    expect(put.body).toMatchObject({ version: "v1" });
+    const saved = (put.body as { data: RawPortfolio }).data;
+    expect(saved.updated_at).toBe("30-11-2026");
+    expect(saved.accounts[1]!.transactions).toHaveLength(2);
+
+    // The next save uses the version returned by the first.
+    await user.click(
+      screen.getByRole("button", { name: "Delete Interest on 31 Dec 2025" })
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Confirm delete Interest on 31 Dec 2025",
+      })
+    );
+    await screen.findByText("Deleted Interest on 31 Dec 2025.");
+    expect(requests.filter((r) => r.method === "PUT")[1]!.body).toMatchObject({
+      version: "v2",
+    });
+  });
+});

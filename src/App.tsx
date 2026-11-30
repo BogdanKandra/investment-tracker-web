@@ -12,6 +12,7 @@ const DividendsPage = lazy(() => import("./pages/DividendsPage"));
 const PerformancePage = lazy(() => import("./pages/PerformancePage"));
 const WatchlistPage = lazy(() => import("./pages/WatchlistPage"));
 const TaxesPage = lazy(() => import("./pages/TaxesPage"));
+const ManagePage = lazy(() => import("./pages/ManagePage"));
 
 function PageLoading() {
   return (
@@ -35,6 +36,7 @@ export default function App() {
               <Route path="/performance" element={<PerformancePage />} />
               <Route path="/watchlist" element={<WatchlistPage />} />
               <Route path="/taxes" element={<TaxesPage />} />
+              <Route path="/manage" element={<ManagePage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

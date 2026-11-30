@@ -7,6 +7,7 @@ import type {
   Holding,
   RatesStatus,
 } from "../types";
+import type { RawPortfolio } from "../data/rawPortfolio";
 
 // Kept apart from PortfolioContext.tsx so that file exports only a component,
 // which React Fast Refresh needs to hot-reload it without a full page reload.
@@ -24,6 +25,20 @@ export interface PortfolioState {
   currentHoldings: Holding[];
   formerHoldings: Holding[];
   allCurrencies: CurrencySymbol[];
+  /** Present only when edits can be saved (dev/preview server running). */
+  editing: PortfolioEditing | null;
+}
+
+export interface PortfolioEditing {
+  /** The portfolio file as on disk. */
+  raw: RawPortfolio;
+  /** Name of the file being edited, e.g. "portfolio.json". */
+  file: string;
+  /**
+   * Applies an edit to the file and saves it. Rejects (saving nothing) with
+   * PortfolioEditError, PortfolioValidationError or PortfolioSaveError.
+   */
+  update: (edit: (raw: RawPortfolio) => RawPortfolio) => Promise<void>;
 }
 
 export const PortfolioContext = createContext<PortfolioState | null>(null);

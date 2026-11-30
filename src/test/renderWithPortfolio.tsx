@@ -1,4 +1,10 @@
-import { useMemo, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { PortfolioContext, type PortfolioState } from "../context/usePortfolio";
@@ -6,13 +12,15 @@ import {
   getCurrentHoldings,
   getFormerHoldings,
 } from "../data/holdingAggregator";
+import { applyEdit } from "../data/portfolioEdits";
+import type { RawPortfolio } from "../data/rawPortfolio";
 import type {
   CurrencySymbol,
   ExchangeRates,
   PortfolioData,
   RatesStatus,
 } from "../types";
-import { makeRates } from "./fixtures";
+import { makeRates, toRawPortfolio } from "./fixtures";
 import { samplePortfolio } from "./samplePortfolio";
 
 export interface RenderOptions {
@@ -22,30 +30,56 @@ export interface RenderOptions {
   displayCurrency?: CurrencySymbol;
   selectedAccount?: string;
   route?: string;
+  /** Allow edits (as when the dev server's API is available). */
+  editable?: boolean;
+  /**
+   * Called with the file content an edit would save. Throw to simulate the
+   * server refusing the save.
+   */
+  onSave?: (raw: RawPortfolio) => void | Promise<void>;
 }
 
 /**
  * Provides the same context PortfolioProvider does, but synchronously from a
  * given portfolio (no file loading or rate fetching). Account and currency
- * selection are real state, so selector interactions work.
+ * selection are real state, so selector interactions work; with `editable`,
+ * edits go through the same applyEdit() as the app and are kept in memory.
  */
 function TestPortfolioProvider({
   children,
-  portfolio,
+  initialPortfolio,
   rates,
   ratesStatus,
   initialCurrency,
   initialAccount,
+  editable,
+  onSave,
 }: {
   children: ReactNode;
-  portfolio: PortfolioData;
+  initialPortfolio: PortfolioData;
   rates: ExchangeRates;
   ratesStatus: RatesStatus;
   initialCurrency: CurrencySymbol;
   initialAccount: string | undefined;
+  editable: boolean;
+  onSave?: (raw: RawPortfolio) => void | Promise<void>;
 }) {
+  const [portfolio, setPortfolio] = useState(initialPortfolio);
+  const [raw, setRaw] = useState(
+    () => toRawPortfolio(initialPortfolio) as unknown as RawPortfolio
+  );
   const [selectedAccount, setSelectedAccount] = useState(initialAccount);
   const [displayCurrency, setDisplayCurrency] = useState(initialCurrency);
+
+  const update = useCallback(
+    async (edit: (r: RawPortfolio) => RawPortfolio) => {
+      const next = applyEdit(raw, edit);
+      await onSave?.(next.raw);
+      setRaw(next.raw);
+      setPortfolio(next.portfolio);
+    },
+    [raw, onSave]
+  );
 
   const value = useMemo<PortfolioState>(
     () => ({
@@ -62,8 +96,18 @@ function TestPortfolioProvider({
       currentHoldings: getCurrentHoldings(portfolio.accounts, selectedAccount),
       formerHoldings: getFormerHoldings(portfolio.accounts, selectedAccount),
       allCurrencies: ["€", "$", "RON", "DKK"],
+      editing: editable ? { raw, file: "portfolio.json", update } : null,
     }),
-    [portfolio, selectedAccount, displayCurrency, rates, ratesStatus]
+    [
+      portfolio,
+      selectedAccount,
+      displayCurrency,
+      rates,
+      ratesStatus,
+      editable,
+      raw,
+      update,
+    ]
   );
 
   return (
@@ -83,16 +127,20 @@ export function renderWithPortfolio(
     displayCurrency = "$",
     selectedAccount,
     route = "/",
+    editable = false,
+    onSave,
   }: RenderOptions = {}
 ) {
   return render(
     <MemoryRouter initialEntries={[route]}>
       <TestPortfolioProvider
-        portfolio={portfolio}
+        initialPortfolio={portfolio}
         rates={rates}
         ratesStatus={ratesStatus}
         initialCurrency={displayCurrency}
         initialAccount={selectedAccount}
+        editable={editable}
+        onSave={onSave}
       >
         {ui}
       </TestPortfolioProvider>

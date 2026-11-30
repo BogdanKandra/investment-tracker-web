@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { to: "/performance", label: "Performance", icon: "📈" },
   { to: "/watchlist", label: "Watchlist", icon: "👁" },
   { to: "/taxes", label: "Taxes", icon: "🧾" },
+  { to: "/manage", label: "Manage Data", icon: "✏️" },
 ];
 
 export default function Sidebar() {

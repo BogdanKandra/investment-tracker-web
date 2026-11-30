@@ -32,7 +32,7 @@ export default tseslint.config(
   },
   {
     // Node-side files: build config and maintenance scripts.
-    files: ["vite.config.ts", "scripts/**/*.ts"],
+    files: ["vite.config.ts", "vite/**/*.ts", "scripts/**/*.ts"],
     languageOptions: { globals: globals.node },
   }
 );

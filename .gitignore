@@ -6,3 +6,5 @@ node_modules/
 .env
 *.tsbuildinfo
 coverage/
+data/backups/
+data/*.tmp

@@ -5,9 +5,10 @@ portfolio from a JSON file and shows holdings, transactions, dividends,
 performance against benchmarks, a watchlist, and Romanian tax estimates
 (dividend tax, interest tax, CASS).
 
-There is no backend and no database: the portfolio file is bundled into the
-app, live prices come from Yahoo Finance through the Vite dev server's proxy,
-and exchange rates come from a public API.
+There is no separate backend or database. The portfolio is a JSON file, read
+and saved through a small API in the Vite dev server (and bundled into static
+builds, read-only). Live prices come from Yahoo Finance through the same
+server's proxy, and exchange rates from a public API.
 
 ## Getting started
 
@@ -19,8 +20,35 @@ npm run dev        # http://localhost:5173
 ```
 
 Without your own data the app shows `data/portfolio_test.json`. To use your
-own, create `data/portfolio.json` in the same format (see below). That file is
-gitignored, so it never gets committed.
+own, create `data/portfolio.json` in the same format (see below), or start
+adding data on the **Manage Data** page, which creates it on the first save.
+That file is gitignored, so it never gets committed.
+
+## Editing your portfolio
+
+The **Manage Data** page (`/manage`) adds, edits and deletes transactions of
+every type (Buy, Sell, Dividend, Interest), and edits account settings (cash,
+currency, W-8BEN date, dividend fee meaning), adds accounts, and deletes
+accounts that have no transactions.
+
+- **Each change is saved immediately** to `data/portfolio.json` through the
+  dev server's `/api/portfolio` endpoint (`vite/portfolioApi.ts`). It only
+  exists in `npm run dev` and `npm run preview`; in a static build the page is
+  read-only. Demo builds never use it.
+- Before writing, the change is validated with the same checks used when
+  loading. If it would make the file invalid, nothing is saved and the page
+  lists the problems.
+- The previous file is copied to `data/backups/` (the last 20 are kept,
+  gitignored). To undo a change, copy a backup back over `portfolio.json`.
+- If `portfolio.json` changed on disk since the page loaded it (for example,
+  you edited it by hand), the save is refused. Reload the page and try again.
+- Saving sets `updated_at` to today. Cash balances are never changed by
+  transactions; update them in the account settings.
+- In dev, the app reads the file through the API, so after editing the JSON
+  by hand, reload the page to see the change.
+- Saved files use the same layout as before (4-space indent, the file's line
+  endings). The first save writes numbers in their shortest form (`1.50`
+  becomes `1.5`); the values don't change.
 
 ## Scripts
 
@@ -219,13 +247,14 @@ the test portfolio and is safe to share.
 
 ```
 src/
-  api/          Yahoo prices (with a shared cache) and exchange rates
+  api/          Yahoo prices (with a shared cache), exchange rates, portfolio file API client
   components/   Layout, charts, holdings tables, shared UI (SortableTh, notices)
   context/      PortfolioProvider and the usePortfolio hook
-  data/         Loading and validating the portfolio, cost basis, holdings, taxes
+  data/         Loading, validating and editing the portfolio, cost basis, holdings, taxes
   hooks/        useTableSort, useCurrentPrices
-  pages/        One file per page; Taxes and Performance split into sections
+  pages/        One file per page; Taxes, Performance and Manage split into sections
   test/         Test setup, fixtures, sample portfolio, fetch mock
-data/           portfolio_test.json (committed) and your portfolio.json (ignored)
+vite/           Dev-server plugin that reads and saves data/portfolio.json
+data/           portfolio_test.json (committed), your portfolio.json and backups/ (ignored)
 scripts/        Maintenance scripts (populate-countries, update-bnr-rates)
 ```

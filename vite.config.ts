@@ -2,6 +2,8 @@
 import { defineConfig, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
+import { portfolioApi } from "./vite/portfolioApi";
 
 // Yahoo Finance blocks browser requests (CORS), so the app calls the
 // same-origin /api/yahoo path and this proxy forwards it. It only exists in
@@ -24,13 +26,20 @@ const yahooProxy: Record<string, ProxyOptions> = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    // Read/write API for data/portfolio.json, used by the Manage page.
+    portfolioApi({
+      dataDir: fileURLToPath(new URL("./data", import.meta.url)),
+    }),
+  ],
   server: { proxy: yahooProxy },
   preview: { proxy: yahooProxy },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "vite/**/*.test.ts"],
     // Fixed time zone so DD-MM-YYYY parsing and month bucketing are stable.
     env: { TZ: "UTC" },
     coverage: {

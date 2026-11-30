@@ -24,7 +24,10 @@ function RatesProbe() {
 describe("PortfolioProvider", () => {
   it("shows a loading message, then the app", async () => {
     mockFetch();
-    loadPortfolio.mockResolvedValue(samplePortfolio);
+    loadPortfolio.mockResolvedValue({
+      portfolio: samplePortfolio,
+      editable: null,
+    });
     render(
       <PortfolioProvider>
         <RatesProbe />
@@ -36,7 +39,10 @@ describe("PortfolioProvider", () => {
 
   it("reports fallback rates when the rates API is down", async () => {
     mockFetch({ ratesDown: true });
-    loadPortfolio.mockResolvedValue(samplePortfolio);
+    loadPortfolio.mockResolvedValue({
+      portfolio: samplePortfolio,
+      editable: null,
+    });
     render(
       <PortfolioProvider>
         <RatesProbe />
@@ -92,7 +98,10 @@ describe("App routing", () => {
     ["/taxes", "Taxes"],
   ])("loads the page for %s on demand", async (path, heading) => {
     mockFetch();
-    loadPortfolio.mockResolvedValue(samplePortfolio);
+    loadPortfolio.mockResolvedValue({
+      portfolio: samplePortfolio,
+      editable: null,
+    });
     window.history.pushState({}, "", path);
     render(<App />);
     expect(
@@ -107,7 +116,10 @@ describe("App routing", () => {
 
   it("redirects unknown paths to the dashboard", async () => {
     mockFetch();
-    loadPortfolio.mockResolvedValue(samplePortfolio);
+    loadPortfolio.mockResolvedValue({
+      portfolio: samplePortfolio,
+      editable: null,
+    });
     window.history.pushState({}, "", "/no-such-page");
     render(<App />);
     expect(
