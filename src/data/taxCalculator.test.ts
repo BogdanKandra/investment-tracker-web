@@ -9,6 +9,7 @@ import {
   getMinimumWageAt,
   toRonAtYearlyRate,
   withheldTaxMismatch,
+  computeTaxCredit,
   w8benDateFor,
   hasW8ben,
   isPostTreaty,
@@ -290,5 +291,70 @@ describe("W-8BEN by account", () => {
     expect(
       describeW8benDates(portfolio([account("a", [])], { w_8ben_activated_at: "15-05-2023" }))
     ).toBe("since 15 May 2023");
+  });
+});
+
+describe("computeTaxCredit", () => {
+  // 2026 dividend rate: 16%.
+  const rate = 0.16;
+
+  it("owes nothing when more than the Romanian tax was withheld abroad", () => {
+    // France 25%: credit capped at the Romanian 16%.
+    const r = computeTaxCredit([{ country: "France", grossRon: 100, withheldRon: 25 }], rate);
+    expect(r.lines[0]).toEqual({
+      country: "France",
+      grossRon: 100,
+      withheldRon: 25,
+      romanianTaxRon: 16,
+      creditRon: 16,
+      dueRon: 0,
+    });
+  });
+
+  it("owes the difference when less was withheld", () => {
+    // US after W-8BEN: 10% withheld, 16% - 10% = 6% due.
+    const r = computeTaxCredit([{ country: "USA", grossRon: 100, withheldRon: 10 }], rate);
+    expect(r.dueRon).toBeCloseTo(6, 9);
+  });
+
+  it("owes the full rate when nothing was withheld", () => {
+    const r = computeTaxCredit([{ country: "USA", grossRon: 50, withheldRon: 0 }], rate);
+    expect(r.dueRon).toBeCloseTo(8, 9);
+  });
+
+  it("offsets payments within a country, but not across countries", () => {
+    const r = computeTaxCredit(
+      [
+        { country: "France", grossRon: 100, withheldRon: 25 }, // over by 9
+        { country: "France", grossRon: 100, withheldRon: 4.6 }, // under by 11.4
+        { country: "Germany", grossRon: 50, withheldRon: 0 }, // 8 due
+      ],
+      rate
+    );
+    const fr = r.lines.find((l) => l.country === "France")!;
+    // France: 32 tax, 29.6 withheld -> 2.4 due (the 9 over-withheld helps)
+    expect(fr.dueRon).toBeCloseTo(2.4, 9);
+    // Germany can't use France's excess.
+    expect(r.lines.find((l) => l.country === "Germany")!.dueRon).toBeCloseTo(8, 9);
+    expect(r.dueRon).toBeCloseTo(10.4, 9);
+    expect(r.romanianTaxRon).toBeCloseTo(40, 9);
+    expect(r.creditRon).toBeCloseTo(29.6, 9);
+  });
+
+  it("lists countries by gross, largest first, and handles no income", () => {
+    const r = computeTaxCredit(
+      [
+        { country: "A", grossRon: 10, withheldRon: 0 },
+        { country: "B", grossRon: 30, withheldRon: 0 },
+      ],
+      rate
+    );
+    expect(r.lines.map((l) => l.country)).toEqual(["B", "A"]);
+    expect(computeTaxCredit([], rate)).toEqual({
+      lines: [],
+      romanianTaxRon: 0,
+      creditRon: 0,
+      dueRon: 0,
+    });
   });
 });

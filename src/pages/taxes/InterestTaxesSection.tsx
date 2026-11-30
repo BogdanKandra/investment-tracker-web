@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { usePortfolio } from "../../context/usePortfolio";
 import { formatCurrency } from "../../utils/currency";
 import { formatDateStr, parseDate } from "../../utils/dates";
-import { toRonAtYearlyRate } from "../../data/taxCalculator";
+import { computeTaxCredit, toRonAtYearlyRate } from "../../data/taxCalculator";
 import { getTaxYear } from "../../data/taxYears";
 import TaxYearNotice from "../../components/common/TaxYearNotice";
 import type { CurrencySymbol } from "../../types";
@@ -127,16 +127,23 @@ export default function InterestTaxesSection() {
   const INTEREST_TAX_RATE = getTaxYear(interestTaxPrevYear).rates.interestRate;
   const ratePct = `${(INTEREST_TAX_RATE * 100).toFixed(0)}%`;
 
-  const interestTaxDue = useMemo(() => {
-    let totalTax = 0;
-    for (const r of interestRows) {
-      const potentialTax = r.grossAmount * INTEREST_TAX_RATE;
-      if (potentialTax > 0.5) {
-        totalTax += r.grossAmountRon * INTEREST_TAX_RATE;
-      }
-    }
-    return totalTax;
-  }, [interestRows, INTEREST_TAX_RATE]);
+  // Payments whose tax would be 0.5 currency units or less are exempt; the
+  // rest are taxed per country, with tax withheld at source credited.
+  const interestCredit = useMemo(
+    () =>
+      computeTaxCredit(
+        interestRows
+          .filter((r) => r.grossAmount * INTEREST_TAX_RATE > 0.5)
+          .map((r) => ({
+            country: r.country,
+            grossRon: r.grossAmountRon,
+            withheldRon: r.feeRon,
+          })),
+        INTEREST_TAX_RATE
+      ),
+    [interestRows, INTEREST_TAX_RATE]
+  );
+  const interestTaxDue = interestCredit.dueRon;
 
   // --- Interest table sorting ---
   type IntSortKey = "date" | "account" | "country" | "gross" | "fee" | "net";
@@ -368,37 +375,58 @@ export default function InterestTaxesSection() {
         <h3 className="text-sm font-medium text-muted mb-4 uppercase tracking-wide">
           Interest Tax Summary for {interestTaxYear}
         </h3>
+        <p className="text-xs text-muted mb-3">
+          Income tax on interest is {ratePct} of each payment where that exceeds
+          0.5 currency units (smaller payments are tax-exempt). Tax already
+          withheld, e.g. by a Romanian bank, is credited per country, up to the
+          Romanian tax.
+        </p>
         <div className="space-y-3">
-          <div className="flex items-start justify-between p-3 rounded-lg bg-white/5 gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="text-white font-medium text-sm">
-                Income tax on interest ({ratePct})
+          {interestCredit.lines.map((l) => (
+            <div
+              key={l.country}
+              className="flex items-start justify-between p-3 rounded-lg bg-white/5 gap-4"
+            >
+              <div className="flex-1 min-w-0">
+                <div className="text-white font-medium text-sm">
+                  {l.country}
+                </div>
+                <div className="text-xs text-muted mt-1">
+                  Gross: {fmtRon(l.grossRon)}
+                  <span className="mx-2">·</span>
+                  Romanian tax ({ratePct}): {fmtRon(l.romanianTaxRon)}
+                  <span className="mx-2">·</span>
+                  Withheld: {fmtRon(l.withheldRon)}
+                  <span className="mx-2">·</span>
+                  Credit: {fmtRon(l.creditRon)}
+                </div>
               </div>
-              <div className="text-xs text-muted mt-0.5">
-                Applied to each interest payment where {ratePct} exceeds 0.5
-                currency units. Payments below this threshold are tax-exempt.
-              </div>
-              <div className="text-xs text-muted mt-1">
-                <span className="text-white">Must declare</span>
-                <span className="mx-2">·</span>
-                Gross total: {fmtRon(interestTotals.grossRon)}
-                <span className="mx-2">·</span>
-                Already withheld: {fmtRon(interestTotals.feeRon)}
+              <div className="text-right shrink-0">
+                <div
+                  className={`text-lg font-bold ${
+                    l.dueRon > 0.005 ? "text-loss" : "text-gain"
+                  }`}
+                >
+                  {l.dueRon > 0.005 ? fmtRon(l.dueRon) : "—"}
+                </div>
+                <div className="text-xs text-muted">
+                  {l.dueRon > 0.005 ? "to pay" : "nothing to pay"}
+                </div>
               </div>
             </div>
-            <div className="text-right shrink-0">
-              <div
-                className={`text-lg font-bold ${
-                  interestTaxDue > 0 ? "text-loss" : "text-gain"
-                }`}
-              >
-                {interestTaxDue > 0 ? fmtRon(interestTaxDue) : "—"}
-              </div>
-              <div className="text-xs text-muted">
-                {interestTaxDue > 0 ? "total tax" : "nothing additional to pay"}
-              </div>
-            </div>
-          </div>
+          ))}
+        </div>
+        <div className="border-t border-white/10 mt-4 pt-4 flex items-baseline justify-between">
+          <span className="text-muted uppercase text-xs tracking-wide">
+            Interest tax due in {interestTaxYear}
+          </span>
+          <span
+            className={`text-2xl font-bold ${
+              interestTaxDue > 0.005 ? "text-loss" : "text-gain"
+            }`}
+          >
+            {fmtRon(interestTaxDue)}
+          </span>
         </div>
         <div className="border-t border-white/10 mt-4 pt-4 flex items-baseline justify-between">
           <span className="text-muted uppercase text-xs tracking-wide">

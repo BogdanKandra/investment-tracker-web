@@ -140,6 +140,13 @@ Rules the app uses:
 - Whenever a figure rests on a fallback (rates not configured, or the BNR
   average missing or covering only part of the year), the section shows an
   "Estimate" notice.
+- **Foreign dividends and interest:** the Romanian tax is the year's rate on
+  the gross amount, minus a credit for tax already withheld (abroad, or at
+  source by a Romanian bank). The credit is worked out **per country per
+  year** and never exceeds the Romanian tax on that country's income:
+  over-withholding on one payment offsets another from the same country, but
+  not another country's, and never gives a refund. Romanian dividends are
+  already taxed at source and need no declaration.
 - **Interest** tax is waived when it would be 0.5 or less per payment.
 - **Gains on sells** use the average purchase cost per account and symbol,
   as Romanian brokers do (holdings show the same average cost). The Sell P&L
@@ -150,10 +157,14 @@ Rules the app uses:
   for foreign-currency stocks the RON gain differs from the gain in the
   stock's currency.
 
-Known gaps, still to be addressed:
+To check before relying on the figures for a declaration:
 
-- Tax already withheld abroad on dividends isn't credited against the
-  Romanian tax.
+- The per-country credit, against the ANAF guide or an accountant.
+- The rates in `TAX_YEARS` that come from observed withholding rather than
+  the law (noted in the file), and the BNR averages against BNR's published
+  annual figures.
+- CASS income uses dividends and interest net of withheld tax, plus profitable
+  sells net of tax, with losses ignored.
 
 ### Each new tax year
 

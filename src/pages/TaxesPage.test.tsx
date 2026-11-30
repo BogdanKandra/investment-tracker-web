@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import TaxesPage from "./TaxesPage";
 import { renderWithPortfolio } from "../test/renderWithPortfolio";
 import { samplePortfolio } from "../test/samplePortfolio";
-import { account, buy, dividend, portfolio } from "../test/fixtures";
+import { account, buy, dividend, interest, portfolio } from "../test/fixtures";
 
 // All values in RON, converted at the recorded 2025 BNR yearly averages
 // (USD 4.4705, EUR 5.0415). Only non-RON display currencies use the live
@@ -128,16 +128,42 @@ describe("TaxesPage", () => {
     ).toBeVisible();
   });
 
-  it("taxes only non-treaty foreign dividends", () => {
+  it("credits tax withheld abroad against the Romanian dividend tax", () => {
     renderWithPortfolio(<TaxesPage />);
     const div = section(/^Dividend Taxes$/);
-    // AAA is post W-8BEN, so nothing is due on it. BBB (Germany):
-    // €20 * 5.0415 = 100.83 RON at the 2025 rate of 10% = 10.08 RON
+    // 2025 rate 10%, per country:
+    // USA (AAA): $30 * 4.4705 = 134.115; Romanian tax 13.41, $3 withheld
+    //   (13.41) fully credited -> 0 due.
+    // Germany (BBB): €20 * 5.0415 = 100.83; Romanian tax 10.08, €0.5
+    //   withheld (2.52) credited -> 7.56 due.
     expect(
       within(labelled(div, "Total dividend tax due in 2026")).getByText(
-        "RON 10.08"
+        "RON 7.56"
       )
     ).toBeVisible();
+    const dues = within(div).getByText(/^Dividend Tax Dues for/).parentElement!;
+    const germany = within(dues).getByText("Germany").parentElement!;
+    expect(germany).toHaveTextContent("Romanian tax (10%): RON 10.08");
+    expect(germany).toHaveTextContent("Credit: RON 2.52");
+  });
+
+  it("never credits more than the Romanian tax", () => {
+    // 30% withheld (no W-8BEN) on a $30 dividend: credit capped at 10%.
+    const p = portfolio([
+      account("usd", [
+        buy("01-01-2025", "AAA", 15, 100),
+        dividend("15-03-2025", "AAA", 15, 2, { tax: 9, country: "USA" }),
+      ]),
+    ]);
+    renderWithPortfolio(<TaxesPage />, { portfolio: p });
+    const div = section(/^Dividend Taxes$/);
+    expect(
+      within(labelled(div, "Total dividend tax due in 2026")).getByText(
+        "RON 0.00"
+      )
+    ).toBeVisible();
+    expect(div).toHaveTextContent("Withheld abroad: RON 40.23"); // 9 * 4.4705
+    expect(div).toHaveTextContent("Credit: RON 13.41");
   });
 
   // Regression: without a W-8BEN date, USA dividends were once counted both
@@ -146,7 +172,7 @@ describe("TaxesPage", () => {
     const p = portfolio([
       account("usd", [
         buy("01-01-2025", "AAA", 15, 100),
-        dividend("15-03-2025", "AAA", 15, 2, { tax: 3, country: "USA" }),
+        dividend("15-03-2025", "AAA", 15, 2, { country: "USA" }), // nothing withheld
       ]),
     ]);
     renderWithPortfolio(<TaxesPage />, { portfolio: p });
@@ -162,15 +188,41 @@ describe("TaxesPage", () => {
   it("computes the interest income tax", () => {
     renderWithPortfolio(<TaxesPage />);
     const int = section(/^Interest Income Taxes$/);
-    // 10% of $10 = $1 > 0.5, so taxed: 10 * 4.4705 * 10% = 4.47 RON
+    // 10% of $10 = $1 > 0.5, so taxed: 10 * 4.4705 * 10% = 4.47 RON, and
+    // the $1 withheld at source (4.47 RON) is credited -> nothing due.
+    const summary = within(int).getByText(
+      /^Interest Tax Summary for/
+    ).parentElement!;
+    const romania = within(summary).getByText("Romania").parentElement!;
+    expect(romania).toHaveTextContent("Romanian tax (10%): RON 4.47");
+    expect(romania).toHaveTextContent("Credit: RON 4.47");
     expect(
-      within(int).getByText("total tax").previousSibling
-    ).toHaveTextContent("RON 4.47");
+      within(labelled(int, "Interest tax due in 2026")).getByText("RON 0.00")
+    ).toBeVisible();
     // ($10 - $1) * 4.4705 = 40.23 RON
     expect(
       within(
         labelled(int, "Net interest income (contributes to CASS base)")
       ).getByText("RON 40.23")
+    ).toBeVisible();
+  });
+
+  it("charges the full rate on interest with nothing withheld, except small payments", () => {
+    const p = portfolio([
+      account(
+        "eur",
+        [
+          interest("31-03-2025", 50, { currency: "€", country: "Poland" }),
+          interest("30-06-2025", 4, { currency: "€", country: "Poland" }), // 0.4 tax: exempt
+        ],
+        "€"
+      ),
+    ]);
+    renderWithPortfolio(<TaxesPage />, { portfolio: p });
+    const int = section(/^Interest Income Taxes$/);
+    // Only the €50 payment: 50 * 5.0415 * 10% = 25.21 RON (25.2075)
+    expect(
+      within(labelled(int, "Interest tax due in 2026")).getByText("RON 25.21")
     ).toBeVisible();
   });
 

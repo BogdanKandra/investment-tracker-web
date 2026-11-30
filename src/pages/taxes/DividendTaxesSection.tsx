@@ -18,6 +18,7 @@ import {
   w8benDateFor,
   hasW8ben,
   isPostTreaty,
+  computeTaxCredit,
 } from "../../data/taxCalculator";
 import { getTaxYear } from "../../data/taxYears";
 import TaxYearNotice from "../../components/common/TaxYearNotice";
@@ -177,6 +178,12 @@ export default function DividendTaxesSection() {
     description: string;
     grossRon: number;
     taxRate: number;
+    /** Rate × gross, before the credit. */
+    romanianTaxRon: number;
+    /** Tax withheld abroad on this country's dividends. */
+    withheldRon: number;
+    /** Part of the withheld tax credited (at most the Romanian tax). */
+    creditRon: number;
     taxDue: number;
     declaration: string;
   }
@@ -185,65 +192,52 @@ export default function DividendTaxesSection() {
     const taxRate = getTaxYear(divTaxPrevYear).rates.dividendRate;
     const items: DividendDueItem[] = [];
 
-    for (const cs of countryBreakdown) {
-      if (cs.country === "Romania") {
-        items.push({
-          country: "Romania",
-          description:
-            "Dividend tax already withheld at source by the Romanian broker",
-          grossRon: cs.grossRon,
-          taxRate: 0,
-          taxDue: 0,
-          declaration: "No declaration needed",
-        });
-      } else if (cs.country === "USA") {
-        // Without a W-8BEN date every USA dividend counts as "pre" (see
-        // isPostW8ben); the `!anyW8ben` item below covers them instead, so
-        // only split pre/post when a date is on file.
-        if (anyW8ben && cs.preW8benGrossRon > 0) {
-          items.push({
-            country: "USA (pre W-8BEN)",
-            description: `Dividends received before W-8BEN activation — ${(taxRate * 100).toFixed(0)}% tax applies`,
-            grossRon: cs.preW8benGrossRon,
-            taxRate,
-            taxDue: cs.preW8benGrossRon * taxRate,
-            declaration: "Must declare",
-          });
-        }
-        if (cs.postW8benGrossRon > 0) {
-          items.push({
-            country: "USA (post W-8BEN)",
-            description:
-              "Dividends received after W-8BEN activation — no tax due (treaty benefit)",
-            grossRon: cs.postW8benGrossRon,
-            taxRate: 0,
-            taxDue: 0,
-            declaration: "Must declare",
-          });
-        }
-        if (!anyW8ben && cs.grossRon > 0) {
-          items.push({
-            country: "USA",
-            description: `All USA dividends — ${(taxRate * 100).toFixed(0)}% tax applies (no W-8BEN)`,
-            grossRon: cs.grossRon,
-            taxRate,
-            taxDue: cs.grossRon * taxRate,
-            declaration: "Must declare",
-          });
-        }
-      } else {
-        items.push({
+    const romania = countryBreakdown.find((cs) => cs.country === "Romania");
+    if (romania) {
+      items.push({
+        country: "Romania",
+        description:
+          "Dividend tax already withheld at source by the Romanian company or broker",
+        grossRon: romania.grossRon,
+        taxRate: 0,
+        romanianTaxRon: 0,
+        withheldRon: romania.feeRon,
+        creditRon: 0,
+        taxDue: 0,
+        declaration: "No declaration needed",
+      });
+    }
+
+    // Foreign dividends: Romanian tax minus the tax withheld abroad, per
+    // country (credit capped at the Romanian tax).
+    const credit = computeTaxCredit(
+      countryBreakdown
+        .filter((cs) => cs.country !== "Romania")
+        .map((cs) => ({
           country: cs.country,
-          description: `Foreign dividends — ${(taxRate * 100).toFixed(0)}% tax applies`,
           grossRon: cs.grossRon,
-          taxRate,
-          taxDue: cs.grossRon * taxRate,
-          declaration: "Must declare",
-        });
-      }
+          withheldRon: cs.feeRon,
+        })),
+      taxRate
+    );
+    for (const l of credit.lines) {
+      items.push({
+        country: l.country,
+        description:
+          l.country === "USA"
+            ? "US withholding is 10% with a W-8BEN on file and 30% without; it is credited up to the Romanian tax"
+            : "Foreign dividends: tax withheld abroad is credited up to the Romanian tax",
+        grossRon: l.grossRon,
+        taxRate,
+        romanianTaxRon: l.romanianTaxRon,
+        withheldRon: l.withheldRon,
+        creditRon: l.creditRon,
+        taxDue: l.dueRon,
+        declaration: "Must declare",
+      });
     }
     return items;
-  }, [countryBreakdown, divTaxPrevYear, anyW8ben]);
+  }, [countryBreakdown, divTaxPrevYear]);
 
   const totalDividendTaxDue = useMemo(
     () => dividendDues.reduce((s, d) => s + d.taxDue, 0),
@@ -590,7 +584,12 @@ export default function DividendTaxesSection() {
                     {d.taxRate > 0 && (
                       <>
                         <span className="mx-2">·</span>
-                        Rate: {(d.taxRate * 100).toFixed(0)}%
+                        Romanian tax ({(d.taxRate * 100).toFixed(0)}%):{" "}
+                        {fmtRon(d.romanianTaxRon)}
+                        <span className="mx-2">·</span>
+                        Withheld abroad: {fmtRon(d.withheldRon)}
+                        <span className="mx-2">·</span>
+                        Credit: {fmtRon(d.creditRon)}
                       </>
                     )}
                   </div>
@@ -598,13 +597,13 @@ export default function DividendTaxesSection() {
                 <div className="text-right shrink-0">
                   <div
                     className={`text-lg font-bold ${
-                      d.taxDue > 0 ? "text-loss" : "text-gain"
+                      d.taxDue > 0.005 ? "text-loss" : "text-gain"
                     }`}
                   >
-                    {d.taxDue > 0 ? fmtRon(d.taxDue) : "—"}
+                    {d.taxDue > 0.005 ? fmtRon(d.taxDue) : "—"}
                   </div>
                   <div className="text-xs text-muted">
-                    {d.taxDue > 0 ? "to pay" : "nothing to pay"}
+                    {d.taxDue > 0.005 ? "to pay" : "nothing to pay"}
                   </div>
                 </div>
               </div>

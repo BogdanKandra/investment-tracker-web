@@ -146,6 +146,76 @@ export function toRonAtYearlyRate(
   return convertCurrency(amount, currency, "RON", rates);
 }
 
+export interface TaxCreditInput {
+  country: string;
+  grossRon: number;
+  /** Tax already withheld on this income (abroad, or at source). */
+  withheldRon: number;
+}
+
+export interface TaxCreditLine {
+  country: string;
+  grossRon: number;
+  withheldRon: number;
+  /** Rate × gross: the Romanian tax before credit. */
+  romanianTaxRon: number;
+  /** Withheld tax credited, at most the Romanian tax. */
+  creditRon: number;
+  /** What is left to pay: Romanian tax − credit, never negative. */
+  dueRon: number;
+}
+
+export interface TaxCreditResult {
+  lines: TaxCreditLine[];
+  romanianTaxRon: number;
+  creditRon: number;
+  dueRon: number;
+}
+
+/**
+ * Romanian tax due on income already taxed elsewhere, per country per year:
+ * tax withheld is credited up to the Romanian tax on that country's income,
+ * so over-withholding on one payment offsets another from the same country,
+ * but never another country's, and never produces a refund. Lines are
+ * sorted by gross, largest first.
+ */
+export function computeTaxCredit(
+  rows: Iterable<TaxCreditInput>,
+  rate: number
+): TaxCreditResult {
+  const byCountry = new Map<string, { grossRon: number; withheldRon: number }>();
+  for (const r of rows) {
+    const e = byCountry.get(r.country) ?? { grossRon: 0, withheldRon: 0 };
+    e.grossRon += r.grossRon;
+    e.withheldRon += r.withheldRon;
+    byCountry.set(r.country, e);
+  }
+
+  const lines: TaxCreditLine[] = [];
+  for (const [country, { grossRon, withheldRon }] of byCountry) {
+    const romanianTaxRon = rate * grossRon;
+    const creditRon = Math.min(withheldRon, romanianTaxRon);
+    lines.push({
+      country,
+      grossRon,
+      withheldRon,
+      romanianTaxRon,
+      creditRon,
+      dueRon: romanianTaxRon - creditRon,
+    });
+  }
+  lines.sort((a, b) => b.grossRon - a.grossRon);
+
+  const total = (k: "romanianTaxRon" | "creditRon" | "dueRon") =>
+    lines.reduce((s, l) => s + l[k], 0);
+  return {
+    lines,
+    romanianTaxRon: total("romanianTaxRon"),
+    creditRon: total("creditRon"),
+    dueRon: total("dueRon"),
+  };
+}
+
 /** W-8BEN: US dividend withholding without and with the tax treaty. */
 export const W8BEN_PRE_TREATY_RATE = 0.3;
 export const W8BEN_POST_TREATY_RATE = 0.1;
