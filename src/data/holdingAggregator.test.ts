@@ -43,7 +43,6 @@ describe("getHoldings", () => {
     expect(aaa.totalShares).toBe(20);
     expect(aaa.totalInvested).toBe(10 * 100 + 10 * 200);
     expect(aaa.averageCost).toBe(150);
-    expect(aaa.lots).toHaveLength(2);
   });
 });
 

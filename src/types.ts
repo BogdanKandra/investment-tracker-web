@@ -101,26 +101,20 @@ export interface PortfolioData {
   watchlist: WatchlistItem[];
 }
 
-export interface FifoLot {
-  date: string;
-  shares: number;
-  price: number;
-  commission: number;
-}
-
 export interface Holding {
   symbol: string;
   name: string;
   currency: CurrencySymbol;
   accountName: string;
   totalShares: number;
+  /** Average purchase cost of the shares held (average-cost method). */
   averageCost: number;
+  /** Purchase cost of the shares held. */
   totalInvested: number;
   /** Commissions paid on buys. */
   totalCommission: number;
   /** Income tax withheld on sells. */
   totalTaxWithheld: number;
-  lots: FifoLot[];
   transactions: SecurityTransaction[];
   isClosed: boolean;
   realizedPnL: number;

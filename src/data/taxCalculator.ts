@@ -5,7 +5,8 @@ import type {
   SecurityTransaction,
 } from "../types";
 import { parseDate } from "../utils/dates";
-import { matchFifo } from "./fifoCalculator";
+import { matchAverageCost, type HoldingPeriod } from "./costBasis";
+import { getTaxYear } from "./taxYears";
 import { convertCurrency } from "../utils/currency";
 import { getYearlyAverageRate } from "./bnrRates";
 
@@ -168,11 +169,35 @@ export interface SellPnL {
   taxWithheldRon: number;
   grossProfitRon: number;
   netProfitRon: number;
+  /** How long the oldest shares held had been held; null if none were. */
+  holdingPeriod: HoldingPeriod | null;
+  /** Rate brokers withhold on this gain (TAX_YEARS), or null if unknown. */
+  expectedTaxRate: number | null;
+  /** expectedTaxRate × gross profit (0 for a loss), in the trade currency. */
+  expectedTaxWithheld: number;
+  expectedTaxWithheldRon: number;
+}
+
+/** How far (in rate points) withheld tax may differ from the expected rate. */
+export const TAX_MISMATCH_TOLERANCE = 0.005;
+
+/**
+ * True when the tax withheld on a sell doesn't match the expected rate:
+ * off by more than TAX_MISMATCH_TOLERANCE of the gain, or tax on a loss.
+ */
+export function withheldTaxMismatch(s: SellPnL): boolean {
+  if (s.grossProfit <= 0) return s.taxWithheld > 0;
+  if (s.expectedTaxRate === null) return false;
+  return (
+    Math.abs(s.taxWithheld / s.grossProfit - s.expectedTaxRate) >
+    TAX_MISMATCH_TOLERANCE
+  );
 }
 
 /**
- * Walks all accounts with FIFO lot tracking (per account + symbol) and returns
- * a record for every sell transaction with its realised gross/net profit.
+ * Returns a record for every sell transaction with its realised gross/net
+ * profit at average cost (per account + symbol). RON amounts use the BNR
+ * yearly average of the sell's year.
  */
 export function computeSellPnL(
   accounts: Account[],
@@ -190,14 +215,25 @@ export function computeSellPnL(
     }
 
     for (const [, txs] of bySymbol) {
-      for (const { tx, costBasis } of matchFifo(txs).sells) {
+      for (const { tx, costBasis, holdingPeriod } of matchAverageCost(txs)
+        .sells) {
+        const year = parseDate(tx.date).getFullYear();
         const sellValue = tx.shares * tx.price;
         const grossProfit = sellValue - costBasis;
         const netProfit = grossProfit - tx.taxWithheld;
+        const toRon = (amount: number) =>
+          toRonAtYearlyRate(amount, tx.currency, year, rates);
+        const expectedTaxRate = holdingPeriod
+          ? getTaxYear(year).rates.gainsAtSource[holdingPeriod]
+          : null;
+        const expectedTaxWithheld =
+          expectedTaxRate !== null && grossProfit > 0
+            ? expectedTaxRate * grossProfit
+            : 0;
 
         results.push({
           date: tx.date,
-          year: parseDate(tx.date).getFullYear(),
+          year,
           account: account.account_name,
           symbol: tx.symbol,
           name: tx.name,
@@ -209,11 +245,15 @@ export function computeSellPnL(
           grossProfit,
           netProfit,
           currency: tx.currency,
-          sellValueRon: convertCurrency(sellValue, tx.currency, "RON", rates),
-          costBasisRon: convertCurrency(costBasis, tx.currency, "RON", rates),
-          taxWithheldRon: convertCurrency(tx.taxWithheld, tx.currency, "RON", rates),
-          grossProfitRon: convertCurrency(grossProfit, tx.currency, "RON", rates),
-          netProfitRon: convertCurrency(netProfit, tx.currency, "RON", rates),
+          sellValueRon: toRon(sellValue),
+          costBasisRon: toRon(costBasis),
+          taxWithheldRon: toRon(tx.taxWithheld),
+          grossProfitRon: toRon(grossProfit),
+          netProfitRon: toRon(netProfit),
+          holdingPeriod,
+          expectedTaxRate,
+          expectedTaxWithheld,
+          expectedTaxWithheldRon: toRon(expectedTaxWithheld),
         });
       }
     }

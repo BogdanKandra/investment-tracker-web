@@ -6,9 +6,9 @@ import { renderWithPortfolio } from "../test/renderWithPortfolio";
 import { samplePortfolio } from "../test/samplePortfolio";
 import { account, buy, dividend, portfolio } from "../test/fixtures";
 
-// All values in RON. Sells and the W-8BEN section use the live test rates
-// (1 $ = 4.5 RON, 1 € = 5 RON); dividend, interest and CASS income use the
-// recorded 2025 yearly averages (USD 4.4705, EUR 5.0415).
+// All values in RON, converted at the recorded 2025 BNR yearly averages
+// (USD 4.4705, EUR 5.0415). Only non-RON display currencies use the live
+// test rates (1 $ = 4.5 RON, 1 € = 5 RON).
 // Sample income, all in 2025 (so taxes are due in 2026):
 //   DDD sell: 4 @ 75 against 4 @ 50 -> gross $100, tax $3, net $97
 //   AAA dividend $30, $3 withheld (USA, after W-8BEN on 01-01-2025)
@@ -69,18 +69,28 @@ describe("TaxesPage", () => {
     expect(
       within(card("Sell Transactions (incl. losses)")).getByText("1")
     ).toBeVisible();
-    // $3 * 4.5, $100 * 4.5, $97 * 4.5
-    expect(
-      within(card("Income Tax Paid")).getByText("RON 13.50")
-    ).toBeVisible();
-    expect(within(card("Gross Profit")).getByText("RON 450.00")).toBeVisible();
-    expect(within(card("Net Profit")).getByText("RON 436.50")).toBeVisible();
+    // At the 2025 BNR average (USD 4.4705): $3, $100, $97
+    const taxCard = card("Income Tax Paid");
+    expect(within(taxCard).getByText("RON 13.41")).toBeVisible();
+    // Held 394 days (01-02-2024 to 01-03-2025): 1% expected, i.e. $1
+    expect(within(taxCard).getByText("Expected: RON 4.47")).toBeVisible();
+    expect(within(card("Gross Profit")).getByText("RON 447.05")).toBeVisible();
+    expect(within(card("Net Profit")).getByText("RON 433.64")).toBeVisible();
 
     const row = within(within(pnl).getAllByRole("row")[1]!);
     expect(row.getByText("DDD")).toBeVisible();
-    expect(row.getByText("RON 1,350.00")).toBeVisible(); // 4 * 75 * 4.5
-    expect(row.getByText("RON 900.00")).toBeVisible(); // 4 * 50 * 4.5
+    expect(row.getByText("RON 1,341.15")).toBeVisible(); // 4 * 75 * 4.4705
+    expect(row.getByText("RON 894.10")).toBeVisible(); // 4 * 50 * 4.4705
     expect(within(pnl).getByText("Total for 2025 (RON)")).toBeVisible();
+
+    // $3 withheld is 3% of the gain, not the expected 1%.
+    expect(within(pnl).getByRole("status")).toHaveTextContent(
+      "1 of 1 sells in 2025 have withheld tax more than 0.5% away from the expected rate"
+    );
+    expect(row.getByText("RON 13.41")).toHaveAttribute(
+      "title",
+      "Withheld 3.0% of the gain; expected 1.0% (held a year or more)"
+    );
 
     await user.selectOptions(
       within(pnl).getByRole("combobox", { name: /^Currency/ }),
@@ -95,14 +105,14 @@ describe("TaxesPage", () => {
     renderWithPortfolio(<TaxesPage />);
     const w8 = section(/^W-8BEN Treaty/);
     expect(within(w8).getByText("Active since 01 Jan 2025")).toBeVisible();
-    // $30 gross = 135 RON; saved 135 * (30% - 10%)
+    // $30 gross = 134.12 RON at the 2025 average; saved 30% - 10% of it
     expect(
-      within(labelled(w8, "Total Tax Saved (RON)")).getByText("RON 27.00")
+      within(labelled(w8, "Total Tax Saved (RON)")).getByText("RON 26.82")
     ).toBeVisible();
     const row = within(within(w8).getAllByRole("row")[1]!);
     expect(row.getByText("2025")).toBeVisible();
-    expect(row.getByText("RON 135.00")).toBeVisible();
-    expect(row.getByText("RON 13.50")).toBeVisible(); // $3 withheld
+    expect(row.getByText("RON 134.12")).toBeVisible();
+    expect(row.getByText("RON 13.41")).toBeVisible(); // $3 withheld
   });
 
   it("hides the W-8BEN section when the treaty is not active", () => {
@@ -190,13 +200,13 @@ describe("TaxesPage", () => {
     );
     // Interest: $9 * 4.4705
     expect(labelled(cass, "Net interest 2025")).toHaveTextContent("RON 40.23");
-    // Sells: $97 * 4.5 (live rate)
+    // Sells: $97 * 4.4705 (2025 average)
     expect(labelled(cass, "Profitable sell net 2025")).toHaveTextContent(
-      "RON 436.50(1 sells)"
+      "RON 433.64(1 sells)"
     );
-    // 219.01275 + 40.2345 + 436.5 = 695.75, under 6 * 4050 = 24,300
+    // 219.01275 + 40.2345 + 433.6385 = 692.89, under 6 * 4050 = 24,300
     expect(labelled(cass, "Total income (2025)")).toHaveTextContent(
-      "RON 695.75"
+      "RON 692.89"
     );
     expect(labelled(cass, "6 × minimum wage")).toHaveTextContent(
       "RON 24,300.00"

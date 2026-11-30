@@ -73,7 +73,6 @@ export default function WatchlistPage() {
         totalInvested: 0,
         totalCommission: 0,
         totalTaxWithheld: 0,
-        lots: [],
         transactions: [],
         isClosed: false,
         realizedPnL: 0,

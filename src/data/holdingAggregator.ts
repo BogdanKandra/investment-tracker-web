@@ -4,10 +4,11 @@ import {
   type Holding,
   type SecurityTransaction,
 } from "../types";
-import { computeFifo } from "./fifoCalculator";
+import { computeCostBasis } from "./costBasis";
 
 /**
- * Group transactions by symbol within an account and compute FIFO holdings.
+ * Group transactions by symbol within an account and compute holdings at
+ * average cost.
  */
 function aggregateAccount(account: Account): Holding[] {
   const bySymbol = new Map<string, SecurityTransaction[]>();
@@ -22,7 +23,7 @@ function aggregateAccount(account: Account): Holding[] {
   const holdings: Holding[] = [];
 
   for (const [symbol, txs] of bySymbol) {
-    const fifo = computeFifo(txs);
+    const basis = computeCostBasis(txs);
     const firstName = txs.find((t) => t.type === "Buy")?.name ?? txs[0]?.name ?? symbol;
     const currency = txs[0]?.currency ?? account.currency;
 
@@ -31,15 +32,14 @@ function aggregateAccount(account: Account): Holding[] {
       name: firstName,
       currency,
       accountName: account.account_name,
-      totalShares: fifo.totalShares,
-      averageCost: fifo.averageCost,
-      totalInvested: fifo.totalCost,
-      totalCommission: fifo.totalCommission,
-      totalTaxWithheld: fifo.totalTaxWithheld,
-      lots: fifo.remainingLots,
+      totalShares: basis.totalShares,
+      averageCost: basis.averageCost,
+      totalInvested: basis.totalCost,
+      totalCommission: basis.totalCommission,
+      totalTaxWithheld: basis.totalTaxWithheld,
       transactions: txs,
-      isClosed: fifo.totalShares < 1e-9,
-      realizedPnL: fifo.realizedPnL,
+      isClosed: basis.totalShares < 1e-9,
+      realizedPnL: basis.realizedPnL,
     });
   }
 
@@ -94,7 +94,6 @@ function mergeHoldingsAcrossAccounts(holdings: Holding[]): Holding[] {
     );
     const realizedPnL = group.reduce((s, h) => s + h.realizedPnL, 0);
     const allTxs = group.flatMap((h) => h.transactions);
-    const allLots = group.flatMap((h) => h.lots);
     const isClosed = totalShares < 1e-9;
 
     merged.push({
@@ -107,7 +106,6 @@ function mergeHoldingsAcrossAccounts(holdings: Holding[]): Holding[] {
       totalInvested,
       totalCommission,
       totalTaxWithheld,
-      lots: allLots,
       transactions: allTxs,
       isClosed,
       realizedPnL,

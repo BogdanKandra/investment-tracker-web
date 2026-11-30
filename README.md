@@ -131,14 +131,20 @@ Rules the app uses:
   average missing or covering only part of the year), the section shows an
   "Estimate" notice.
 - **Interest** tax is waived when it would be 0.5 or less per payment.
-- **Gains on sells** use first-in, first-out (FIFO) cost basis per account.
+- **Gains on sells** use the average purchase cost per account and symbol,
+  as Romanian brokers do (holdings show the same average cost). The Sell P&L
+  table compares the tax each sell had withheld with the rate expected for
+  its holding period (`gainsAtSource` in `TAX_YEARS`) and highlights sells
+  that differ by more than half a percentage point. Differences can be
+  genuine: brokers compute the gain in RON at each trade's exchange rate, so
+  for foreign-currency stocks the RON gain differs from the gain in the
+  stock's currency.
 
 Known gaps, still to be addressed:
 
 - Tax already withheld abroad on dividends isn't credited against the
   Romanian tax.
 - W-8BEN status is inferred from the payment currency (`$`), not the account.
-- Sells are converted to RON at today's rate rather than the yearly average.
 
 ### Each new tax year
 
@@ -168,7 +174,7 @@ src/
   api/          Yahoo prices (with a shared cache) and exchange rates
   components/   Layout, charts, holdings tables, shared UI (SortableTh, notices)
   context/      PortfolioProvider and the usePortfolio hook
-  data/         Loading and validating the portfolio, FIFO, holdings, taxes
+  data/         Loading and validating the portfolio, cost basis, holdings, taxes
   hooks/        useTableSort, useCurrentPrices
   pages/        One file per page; Taxes and Performance split into sections
   test/         Test setup, fixtures, sample portfolio, fetch mock

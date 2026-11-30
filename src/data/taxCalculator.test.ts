@@ -8,6 +8,7 @@ import {
   getCountryFromSymbol,
   getMinimumWageAt,
   toRonAtYearlyRate,
+  withheldTaxMismatch,
 } from "./taxCalculator";
 import { OFFICIAL_YEARLY_AVERAGES } from "./bnrRates";
 import {
@@ -95,26 +96,81 @@ describe("computeSellPnL", () => {
     ]);
   });
 
-  it("computes FIFO cost basis and gross/net profit in the trade currency", () => {
+  it("costs sells at average cost, with gross/net profit in the trade currency", () => {
     const s = sells.find((x) => x.account === "a" && x.symbol === "AAA")!;
-    expect(s.costBasis).toBe(10 * 100 + 5 * 200);
+    expect(s.costBasis).toBe(15 * 150); // average of 10 @ 100 and 10 @ 200
     expect(s.sellValue).toBe(15 * 300);
-    expect(s.grossProfit).toBe(2500);
-    expect(s.netProfit).toBe(2490);
+    expect(s.grossProfit).toBe(2250);
+    expect(s.netProfit).toBe(2240);
     expect(s.year).toBe(2024);
   });
 
-  it("keeps lots separate per account", () => {
+  it("keeps positions separate per account", () => {
     const s = sells.find((x) => x.account === "b")!;
     expect(s.costBasis).toBe(1000);
     expect(s.grossProfit).toBe(-100);
   });
 
-  it("converts amounts to RON", () => {
+  it("converts to RON at the BNR yearly average of the sell's year", () => {
     const s = sells.find((x) => x.symbol === "BBB")!;
     expect(s.currency).toBe("€");
     expect(s.grossProfit).toBe(-40);
-    expect(s.grossProfitRon).toBeCloseTo(-40 * 5, 6);
+    expect(s.grossProfitRon).toBeCloseTo(
+      -40 * OFFICIAL_YEARLY_AVERAGES[2025]!.EUR!,
+      6
+    );
+    const aaa = sells.find((x) => x.account === "a" && x.symbol === "AAA")!;
+    expect(aaa.taxWithheldRon).toBeCloseTo(
+      10 * OFFICIAL_YEARLY_AVERAGES[2024]!.USD!,
+      6
+    );
+  });
+});
+
+describe("expected tax on sells", () => {
+  // 2025 rates: 1% if held at least a year, 3% otherwise (TAX_YEARS).
+  const sellsFor = (...txs: Parameters<typeof account>[1]) =>
+    computeSellPnL([account("a", txs)], rates);
+
+  it("applies the short-term rate to shares held under a year", () => {
+    const [s] = sellsFor(
+      buy("01-02-2025", "AAA", 10, 10),
+      sell("01-06-2025", "AAA", 10, 20, { tax: 3 }) // gain 100, 3%
+    );
+    expect(s!.holdingPeriod).toBe("underOneYear");
+    expect(s!.expectedTaxRate).toBe(0.03);
+    expect(s!.expectedTaxWithheld).toBeCloseTo(3, 9);
+    expect(withheldTaxMismatch(s!)).toBe(false);
+  });
+
+  it("applies the long-term rate and flags a wrong withholding", () => {
+    const [s] = sellsFor(
+      buy("01-02-2024", "AAA", 10, 10),
+      sell("01-06-2025", "AAA", 10, 20, { tax: 3 }) // gain 100, expected 1%
+    );
+    expect(s!.holdingPeriod).toBe("overOneYear");
+    expect(s!.expectedTaxWithheld).toBeCloseTo(1, 9);
+    expect(withheldTaxMismatch(s!)).toBe(true);
+  });
+
+  it("tolerates small rounding differences", () => {
+    const [s] = sellsFor(
+      buy("01-02-2025", "AAA", 10, 10),
+      sell("01-06-2025", "AAA", 10, 20, { tax: 3.4 }) // 3.4% vs 3%
+    );
+    expect(withheldTaxMismatch(s!)).toBe(false);
+  });
+
+  it("expects no tax on a loss and flags tax withheld on one", () => {
+    // Results are newest first.
+    const [taxedLoss, untaxedLoss] = sellsFor(
+      buy("01-02-2025", "AAA", 2, 10),
+      sell("01-05-2025", "AAA", 1, 5),
+      sell("01-06-2025", "AAA", 1, 5, { tax: 0.1 })
+    );
+    expect(untaxedLoss!.expectedTaxWithheld).toBe(0);
+    expect(withheldTaxMismatch(untaxedLoss!)).toBe(false);
+    expect(withheldTaxMismatch(taxedLoss!)).toBe(true);
   });
 });
 
@@ -145,7 +201,7 @@ describe("computeYearlyIncome", () => {
   it("counts only profitable sells, at the sell's RON value", () => {
     const r = computeYearlyIncome(accounts, sells, 2025, rates);
     expect(r.profitableSellCount).toBe(1);
-    expect(r.sellsNetRon).toBeCloseTo(99 * 4.5, 6);
+    expect(r.sellsNetRon).toBeCloseTo(99 * OFFICIAL_YEARLY_AVERAGES[2025]!.USD!, 6);
     expect(r.totalRon).toBeCloseTo(
       r.dividendsNetRon + r.interestNetRon + r.sellsNetRon,
       6

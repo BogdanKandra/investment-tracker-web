@@ -1,13 +1,13 @@
 import { useMemo } from "react";
 import { usePortfolio } from "../../context/usePortfolio";
 import StatsCard from "../../components/common/StatsCard";
-import { convertCurrency } from "../../utils/currency";
 import { formatDateStr, parseDate } from "../../utils/dates";
 import { useTableSort } from "../../hooks/useTableSort";
 import { thSortable, fmtRon } from "./shared";
 import {
   W8BEN_PRE_TREATY_RATE,
   W8BEN_POST_TREATY_RATE,
+  toRonAtYearlyRate,
 } from "../../data/taxCalculator";
 import SortableTh from "../../components/common/SortableTh";
 
@@ -43,16 +43,16 @@ export default function W8benSection({
           postTreatyGrossRon: 0,
           postTreatyFeeRon: 0,
         };
-        const grossRon = convertCurrency(
+        const grossRon = toRonAtYearlyRate(
           tx.shares * tx.price,
           tx.currency,
-          "RON",
+          year,
           rates
         );
-        const feeRon = convertCurrency(
+        const feeRon = toRonAtYearlyRate(
           tx.taxWithheld,
           tx.currency,
-          "RON",
+          year,
           rates
         );
         if (parseDate(tx.date) >= w8benDate) {
