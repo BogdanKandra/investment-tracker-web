@@ -157,14 +157,42 @@ Rules the app uses:
   for foreign-currency stocks the RON gain differs from the gain in the
   stock's currency.
 
-To check before relying on the figures for a declaration:
+### Open accounting questions
 
-- The per-country credit, against the ANAF guide or an accountant.
-- The rates in `TAX_YEARS` that come from observed withholding rather than
-  the law (noted in the file), and the BNR averages against BNR's published
-  annual figures.
-- CASS income uses dividends and interest net of withheld tax, plus profitable
-  sells net of tax, with losses ignored.
+These rules are the app's best reading of the tax code, not confirmed advice.
+Check each one against the ANAF guide for the _declarația unică_ or with an
+accountant before relying on the figures for a declaration:
+
+1. **Foreign tax credit, per country per year.** The app credits tax withheld
+   abroad (and at source) against the Romanian tax on each country's total
+   income for the year, capped at that Romanian tax. Confirm that the credit
+   is applied per country and per year, rather than per payment, and what
+   proof of the foreign tax is required.
+2. **Interest tax rate for 2026.** `TAX_YEARS` uses 10%. That is inferred from
+   a Romanian bank still withholding 10% on interest during 2026, not taken
+   from the law. Confirm the rate (and whether it changed along with the
+   dividend rate, which rose to 16% in 2026).
+3. **Rates on gains withheld by Romanian brokers.** The 2025 (1% / 3%) and
+   2026 (3% / 6%) rates for shares held over / under one year match what the
+   brokers withheld, but were not checked against the law. They only drive
+   the Sell P&L "Expected Tax" check.
+4. **BNR yearly averages for 2025.** `OFFICIAL_YEARLY_AVERAGES` in
+   `src/data/bnrRates.ts` holds hand-entered figures that differ from the
+   average of BNR's daily 2025 rates:
+
+   | Currency | Entered | Average of daily rates |
+   | -------- | ------- | ---------------------- |
+   | USD      | 4.4705  | 4.4645                 |
+   | EUR      | 5.0415  | 5.0431                 |
+   | DKK      | 0.6755  | 0.6757                 |
+
+   Compare both with BNR's published 2025 annual average and keep the
+   official figure. The 2024 figures match to within 0.02%.
+
+5. **CASS income base.** CASS income adds dividends and interest net of
+   withheld tax, plus profitable sells net of tax, and ignores losing sells.
+   Confirm whether the base should be gross or net, and whether losses on
+   sells should reduce gains.
 
 ### Each new tax year
 
