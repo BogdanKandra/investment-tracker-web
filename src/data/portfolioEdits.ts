@@ -101,6 +101,8 @@ export interface AccountSettings {
   currency: RawAccount["currency"];
   /** DD-MM-YYYY, or undefined to use the portfolio-wide date. */
   w_8ben_activated_at?: string;
+  /** DD-MM-YYYY dates of later forms; empty or undefined for none. */
+  w_8ben_renewed_at?: string[];
   /** "tax" is the default and is not written to the file. */
   dividend_fee?: "tax" | "commission";
 }
@@ -115,6 +117,9 @@ function applySettings(account: RawAccount, s: AccountSettings): RawAccount {
   };
   if (s.w_8ben_activated_at) next.w_8ben_activated_at = s.w_8ben_activated_at;
   else delete next.w_8ben_activated_at;
+  if (s.w_8ben_activated_at && s.w_8ben_renewed_at?.length) {
+    next.w_8ben_renewed_at = s.w_8ben_renewed_at;
+  } else delete next.w_8ben_renewed_at;
   if (s.dividend_fee === "commission") next.dividend_fee = "commission";
   else delete next.dividend_fee;
   return next;

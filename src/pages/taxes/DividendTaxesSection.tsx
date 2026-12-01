@@ -15,7 +15,7 @@ import { formatDateStr, parseDate } from "../../utils/dates";
 import {
   toRonAtYearlyRate,
   getCountryFromSymbol,
-  w8benDateFor,
+  w8benPeriodsFor,
   hasW8ben,
   isPostTreaty,
   computeTaxCredit,
@@ -76,7 +76,7 @@ export default function DividendTaxesSection() {
   const dividendRows = useMemo((): DividendRow[] => {
     const rows: DividendRow[] = [];
     for (const account of portfolio.accounts) {
-      const w8benDate = w8benDateFor(account, portfolio);
+      const w8benPeriods = w8benPeriodsFor(account, portfolio);
       for (const tx of account.transactions) {
         if (tx.type !== "Dividend") continue;
         const txYear = parseDate(tx.date).getFullYear();
@@ -93,7 +93,7 @@ export default function DividendTaxesSection() {
         const toRon = (amount: number): number =>
           toRonAtYearlyRate(amount, tx.currency, divTaxPrevYear, rates);
 
-        const isPostW8ben = isPostTreaty(tx, w8benDate);
+        const isPostW8ben = isPostTreaty(tx, w8benPeriods);
 
         rows.push({
           date: tx.date,

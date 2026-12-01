@@ -240,15 +240,46 @@ export const W8BEN_PRE_TREATY_RATE = 0.3;
 export const W8BEN_POST_TREATY_RATE = 0.1;
 
 /**
- * W-8BEN is filed per broker: an account's own `w_8ben_activated_at` wins,
- * otherwise the portfolio-wide date applies. Null if neither is set.
+ * A W-8BEN stays in effect until the last day of the third calendar year
+ * after the year it was signed: one signed in 2026 lasts until 31 Dec 2029.
+ * The app only has the dates entered for the forms, so it takes those as
+ * the signing dates.
  */
-export function w8benDateFor(
+export function w8benValidUntil(signed: Date): Date {
+  return new Date(signed.getFullYear() + 3, 11, 31);
+}
+
+/** One W-8BEN form: in effect from `signed` to `validUntil`, inclusive. */
+export interface W8benPeriod {
+  signed: Date;
+  validUntil: Date;
+}
+
+/** The fields of an account (or the portfolio) that record W-8BEN forms. */
+interface W8benFields {
+  w_8ben_activated_at?: string;
+  w_8ben_renewed_at?: string[];
+}
+
+/** The forms recorded on an account or the portfolio, oldest first. */
+function periodsOf(source: W8benFields): W8benPeriod[] {
+  if (!source.w_8ben_activated_at) return [];
+  return [source.w_8ben_activated_at, ...(source.w_8ben_renewed_at ?? [])]
+    .map(parseDate)
+    .sort((a, b) => a.getTime() - b.getTime())
+    .map((signed) => ({ signed, validUntil: w8benValidUntil(signed) }));
+}
+
+/**
+ * W-8BEN is filed per broker: an account that has its own first form uses
+ * its own forms (first one and renewals), otherwise the portfolio-wide ones
+ * apply. Empty if neither has any.
+ */
+export function w8benPeriodsFor(
   account: Account,
   portfolio: PortfolioData
-): Date | null {
-  const date = account.w_8ben_activated_at ?? portfolio.w_8ben_activated_at;
-  return date ? parseDate(date) : null;
+): W8benPeriod[] {
+  return periodsOf(account.w_8ben_activated_at ? account : portfolio);
 }
 
 /** True when any account (or the portfolio default) has a W-8BEN date. */
@@ -261,20 +292,23 @@ export function hasW8ben(portfolio: PortfolioData): boolean {
 
 /**
  * Whether a dividend got the treaty rate: paid by a US company (by country,
- * whatever the payment currency) on or after the account's W-8BEN date.
+ * whatever the payment currency) while one of the account's W-8BEN forms
+ * was in effect. Between a form's expiry and its renewal, US dividends are
+ * pre-treaty again.
  */
 export function isPostTreaty(
   tx: DividendTransaction,
-  w8benDate: Date | null
+  periods: readonly W8benPeriod[]
 ): boolean {
-  if (!w8benDate) return false;
   const country = getCountryFromSymbol(
     tx.symbol,
     tx.currency,
     tx.isin,
     tx.country
   );
-  return country === "USA" && parseDate(tx.date) >= w8benDate;
+  if (country !== "USA") return false;
+  const paid = parseDate(tx.date);
+  return periods.some((p) => paid >= p.signed && paid <= p.validUntil);
 }
 
 /** "since 01 Jan 2025", or per-account dates when accounts set their own. */
@@ -290,22 +324,24 @@ export function describeW8benDates(portfolio: PortfolioData): string {
   return `since ${parts.join(", ")}`;
 }
 
-/**
- * A W-8BEN stays in effect until the last day of the third calendar year
- * after the year it was signed: one signed in 2026 lasts until 31 Dec 2029.
- * The app only has the date entered for it, so it takes that as the signing
- * date.
- */
-export function w8benValidUntil(signed: Date): Date {
-  return new Date(signed.getFullYear() + 3, 11, 31);
+export interface W8benValidity {
+  /** The account it applies to, or "other accounts" for the default forms. */
+  label: string;
+  /** Last day of the latest form. */
+  validUntil: Date;
+  /** True once the latest form's last day has passed. */
+  expired: boolean;
+  /** Past stretches with no form in effect (between expiry and renewal). */
+  gaps: Array<{ from: Date; to: Date }>;
 }
 
-export interface W8benValidity {
-  /** The account it applies to, or "other accounts" for the default date. */
-  label: string;
-  validUntil: Date;
-  /** True once the last day of validity has passed. */
-  expired: boolean;
+/** True when W-8BEN forms are on file but none is in effect any more. */
+export function w8benAllExpired(
+  portfolio: PortfolioData,
+  today: Date = new Date()
+): boolean {
+  const forms = w8benValidity(portfolio, today);
+  return forms.length > 0 && forms.every((f) => f.expired);
 }
 
 /** How long each W-8BEN on file stays in effect, in display order. */
@@ -313,24 +349,38 @@ export function w8benValidity(
   portfolio: PortfolioData,
   today: Date = new Date()
 ): W8benValidity[] {
-  const entry = (label: string, date: string): W8benValidity => {
-    const validUntil = w8benValidUntil(parseDate(date));
+  const entry = (label: string, source: W8benFields): W8benValidity => {
+    const periods = periodsOf(source);
+    const gaps: W8benValidity["gaps"] = [];
+    let coveredUntil = periods[0]!.validUntil;
+    for (const p of periods.slice(1)) {
+      const dayAfter = new Date(
+        coveredUntil.getFullYear(),
+        coveredUntil.getMonth(),
+        coveredUntil.getDate() + 1
+      );
+      if (p.signed > dayAfter) {
+        const dayBefore = new Date(
+          p.signed.getFullYear(),
+          p.signed.getMonth(),
+          p.signed.getDate() - 1
+        );
+        gaps.push({ from: dayAfter, to: dayBefore });
+      }
+      if (p.validUntil > coveredUntil) coveredUntil = p.validUntil;
+    }
     return {
       label,
-      validUntil,
-      expired: today.getFullYear() > validUntil.getFullYear(),
+      validUntil: coveredUntil,
+      expired: today.getFullYear() > coveredUntil.getFullYear(),
+      gaps,
     };
   };
   const own = portfolio.accounts.filter((a) => a.w_8ben_activated_at);
-  const result = own.map((a) =>
-    entry(a.account_name, a.w_8ben_activated_at!)
-  );
+  const result = own.map((a) => entry(a.account_name, a));
   if (portfolio.w_8ben_activated_at) {
     result.push(
-      entry(
-        own.length ? "other accounts" : "all accounts",
-        portfolio.w_8ben_activated_at
-      )
+      entry(own.length ? "other accounts" : "all accounts", portfolio)
     );
   }
   return result;

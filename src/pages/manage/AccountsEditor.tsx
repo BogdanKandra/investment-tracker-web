@@ -20,6 +20,8 @@ interface AccountFormValues {
   cash: string;
   currency: CurrencySymbol;
   w8ben: string; // YYYY-MM-DD or ""
+  /** Later W-8BEN forms, YYYY-MM-DD ("" while being filled in). */
+  renewals: string[];
   dividendFee: "tax" | "commission";
 }
 
@@ -28,6 +30,7 @@ const fromAccount = (a: RawAccount): AccountFormValues => ({
   cash: String(a.cash),
   currency: a.currency,
   w8ben: a.w_8ben_activated_at ? toInputDate(a.w_8ben_activated_at) : "",
+  renewals: (a.w_8ben_renewed_at ?? []).map(toInputDate),
   dividendFee: a.dividend_fee === "commission" ? "commission" : "tax",
 });
 
@@ -36,8 +39,18 @@ const EMPTY: AccountFormValues = {
   cash: "0",
   currency: "$",
   w8ben: "",
+  renewals: [],
   dividendFee: "tax",
 };
+
+/** Year of the latest W-8BEN form entered (first date or a renewal). */
+function latestW8benYear(v: AccountFormValues): number {
+  return Math.max(
+    ...[v.w8ben, ...v.renewals]
+      .filter(Boolean)
+      .map((d) => Number(d.slice(0, 4)))
+  );
+}
 
 /** Validates account form values; returns settings or an error message. */
 function toSettings(
@@ -47,12 +60,23 @@ function toSettings(
   if (v.cash.trim() === "" || !Number.isFinite(cash)) {
     return { error: "Cash must be a number." };
   }
+  // YYYY-MM-DD strings compare in date order.
+  const renewals = v.renewals.filter(Boolean).sort();
+  if (renewals.length > 0 && !v.w8ben) {
+    return { error: "Enter the first W-8BEN date before any renewal." };
+  }
+  if (renewals.some((r) => r <= v.w8ben)) {
+    return {
+      error: "Each W-8BEN renewal must be after the first W-8BEN date.",
+    };
+  }
   return {
     settings: {
       account_name: v.name.trim(),
       cash,
       currency: v.currency,
       ...(v.w8ben && { w_8ben_activated_at: toFileDate(v.w8ben) }),
+      w_8ben_renewed_at: renewals.map(toFileDate),
       dividend_fee: v.dividendFee,
     },
   };
@@ -156,7 +180,7 @@ function AccountForm({
           />
           <p className="text-xs text-muted mt-1">
             {v.w8ben
-              ? `In effect until 31 Dec ${Number(v.w8ben.slice(0, 4)) + 3} (end of the third year after signing)`
+              ? `In effect until 31 Dec ${latestW8benYear(v) + 3} (end of the third year after signing)`
               : "Empty: use the portfolio-wide date"}
           </p>
         </div>
@@ -180,6 +204,53 @@ function AccountForm({
           </select>
         </div>
       </div>
+      {(v.w8ben || v.renewals.length > 0) && (
+        <fieldset className="mt-4">
+          <legend className="text-xs text-muted mb-1">W-8BEN renewals</legend>
+          {v.renewals.map((r, i) => (
+            <div key={i} className="flex items-center gap-2 mb-2 max-w-xs">
+              <input
+                type="date"
+                aria-label={`W-8BEN renewal ${i + 1}`}
+                value={r}
+                onChange={(e) =>
+                  setV({
+                    ...v,
+                    renewals: v.renewals.map((x, j) =>
+                      j === i ? e.target.value : x
+                    ),
+                  })
+                }
+                className={inputClass}
+              />
+              <button
+                type="button"
+                aria-label={`Remove W-8BEN renewal ${i + 1}`}
+                onClick={() =>
+                  setV({
+                    ...v,
+                    renewals: v.renewals.filter((_, j) => j !== i),
+                  })
+                }
+                className="px-3 py-2 text-xs rounded-lg bg-white/5 text-muted hover:text-white"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => setV({ ...v, renewals: [...v.renewals, ""] })}
+            className="px-3 py-1.5 text-xs rounded-lg bg-white/5 text-muted hover:text-white"
+          >
+            Add renewal
+          </button>
+          <p className="text-xs text-muted mt-1">
+            Add each new form you sign. US dividends paid after a form expires
+            and before the next one count as pre-treaty.
+          </p>
+        </fieldset>
+      )}
       {error && <p className="text-xs text-red-400 mt-3">{error}</p>}
       <div className="flex gap-3 mt-5">
         <button
@@ -306,7 +377,10 @@ export default function AccountsEditor({
                 </td>
                 <td className="py-2 px-3 text-muted">
                   {a.w_8ben_activated_at
-                    ? formatDateStr(a.w_8ben_activated_at)
+                    ? formatDateStr(a.w_8ben_activated_at) +
+                      (a.w_8ben_renewed_at?.length
+                        ? `, renewed ${formatDateStr(a.w_8ben_renewed_at[a.w_8ben_renewed_at.length - 1]!)}`
+                        : "")
                     : raw.w_8ben_activated_at
                       ? "Portfolio default"
                       : "—"}

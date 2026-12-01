@@ -26,8 +26,10 @@ import {
   describeW8benDates,
   getCountryFromSymbol,
   hasW8ben,
+  w8benAllExpired,
   isPostTreaty,
-  w8benDateFor,
+  w8benPeriodsFor,
+  type W8benPeriod,
 } from "../data/taxCalculator";
 
 interface DividendBySymbol {
@@ -67,13 +69,13 @@ export default function DividendsPage() {
   const dividendTxs = useMemo(() => {
     const txs: (DividendTransaction & {
       account: string;
-      w8benDate: Date | null;
+      w8benPeriods: W8benPeriod[];
     })[] = [];
     for (const acct of filteredAccounts) {
-      const w8benDate = w8benDateFor(acct, portfolio);
+      const w8benPeriods = w8benPeriodsFor(acct, portfolio);
       for (const tx of acct.transactions) {
         if (tx.type === "Dividend") {
-          txs.push({ ...tx, account: acct.account_name, w8benDate });
+          txs.push({ ...tx, account: acct.account_name, w8benPeriods });
         }
       }
     }
@@ -166,7 +168,7 @@ export default function DividendsPage() {
         displayCurrency,
         rates
       );
-      if (isPostTreaty(tx, tx.w8benDate)) {
+      if (isPostTreaty(tx, tx.w8benPeriods)) {
         postTreatyGross += gross;
         postTreatyFee += fee;
         postTreatyCount += 1;
@@ -373,7 +375,7 @@ export default function DividendsPage() {
           </div>
           <div>
             <div className="text-sm font-semibold text-blue-300 mb-0.5">
-              W-8BEN Treaty Active
+              W-8BEN Treaty {w8benAllExpired(portfolio) ? "Expired" : "Active"}
             </div>
             <div className="text-xs text-blue-400/80">
               Activated{" "}
@@ -388,7 +390,7 @@ export default function DividendsPage() {
               <span className="font-medium text-blue-300">
                 {fmtPct(W8BEN_POST_TREATY_RATE)}
               </span>{" "}
-              for all USD dividends received on or after the activation date.
+              for US dividends paid while a form is in effect.
             </div>
             <W8benValidityNote
               portfolio={portfolio}

@@ -165,4 +165,26 @@ describe("validatePortfolio account settings", () => {
       "accounts[0].dividend_fee: expected one of tax, commission",
     ]);
   });
+
+  it("accepts W-8BEN renewals after the first form and rejects bad ones", () => {
+    const p = rawSample() as RawPortfolio & Json & { accounts: Json[] };
+    p.accounts[0]!.w_8ben_activated_at = "10-06-2022";
+    p.accounts[0]!.w_8ben_renewed_at = ["15-03-2026"];
+    expect(validatePortfolio(p).accounts[0]!.w_8ben_renewed_at).toEqual(["15-03-2026"]);
+
+    p.accounts[0]!.w_8ben_renewed_at = ["2026-03-15", "01-01-2022"];
+    p.w_8ben_renewed_at = "15-03-2026";
+    expect(problemsOf(p)).toEqual([
+      "(root).w_8ben_renewed_at: expected a list of dates",
+      "accounts[0].w_8ben_renewed_at[0]: expected a date as DD-MM-YYYY",
+      "accounts[0].w_8ben_renewed_at[1]: expected a date after w_8ben_activated_at",
+    ]);
+
+    delete p.w_8ben_renewed_at;
+    delete p.accounts[0]!.w_8ben_activated_at;
+    p.accounts[0]!.w_8ben_renewed_at = ["15-03-2026"];
+    expect(problemsOf(p)).toEqual([
+      "accounts[0].w_8ben_renewed_at: renewals need w_8ben_activated_at (the first form)",
+    ]);
+  });
 });

@@ -128,8 +128,41 @@ describe("TaxesPage", () => {
       /stays in effect until/
     );
     expect(note).toHaveTextContent(
-      "Expired 31 Dec 2028: file a new one with the broker."
+      "Expired 31 Dec 2028: file a new one with the broker, then add it as a renewal."
     );
+    expect(
+      within(
+        screen.getByRole("heading", { level: 2, name: /^W-8BEN Treaty/ })
+      ).getByText("Expired")
+    ).toBeVisible();
+  });
+
+  it("counts US dividends between a W-8BEN's expiry and its renewal as pre-treaty", () => {
+    // Signed 2021: in effect until 31 Dec 2024. Renewed 1 Mar 2025.
+    const p = portfolio([
+      account(
+        "usd",
+        [
+          dividend("01-02-2025", "AAA", 1, 20, { tax: 6, country: "USA" }),
+          dividend("01-06-2025", "AAA", 1, 20, { tax: 2, country: "USA" }),
+        ],
+        "$",
+        0,
+        { w8ben: "10-06-2021", renewals: ["01-03-2025"] }
+      ),
+    ]);
+    renderWithPortfolio(<TaxesPage />, { portfolio: p });
+    const w8 = section(/^W-8BEN Treaty/);
+    expect(within(w8).getByText(/stays in effect until/)).toHaveTextContent(
+      "Valid until 31 Dec 2028. No form in effect from 01 Jan 2025 to 28 Feb 2025."
+    );
+    // $20 = RON 89.41 at the 2025 average, on each side of the gap.
+    const row = within(within(w8).getAllByRole("row")[1]!);
+    expect(row.getByText("2025")).toBeVisible();
+    expect(row.getAllByText("RON 89.41")).toHaveLength(2); // pre and post gross
+    expect(row.getByText("RON 26.82")).toBeVisible(); // 30% pre-treaty
+    expect(row.getByText("RON 8.94")).toBeVisible(); // $2 withheld post-treaty
+    expect(row.getByText("RON 17.88")).toBeVisible(); // saved: 20% of 89.41
   });
 
   it("hides the W-8BEN section when the treaty is not active", () => {

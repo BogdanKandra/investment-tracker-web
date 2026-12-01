@@ -10,7 +10,8 @@ import {
   toRonAtYearlyRate,
   withheldTaxMismatch,
   computeTaxCredit,
-  w8benDateFor,
+  w8benPeriodsFor,
+  w8benAllExpired,
   hasW8ben,
   isPostTreaty,
   describeW8benDates,
@@ -263,12 +264,16 @@ describe("W-8BEN by account", () => {
     { w_8ben_activated_at: "15-05-2023" }
   );
 
-  it("uses the account's own date, else the portfolio default", () => {
+  it("uses the account's own forms, else the portfolio default", () => {
     const [own, plain] = withDefault.accounts;
-    expect(w8benDateFor(own!, withDefault)).toEqual(new Date(2026, 0, 1));
-    expect(w8benDateFor(plain!, withDefault)).toEqual(new Date(2023, 4, 15));
+    expect(w8benPeriodsFor(own!, withDefault)).toEqual([
+      { signed: new Date(2026, 0, 1), validUntil: new Date(2029, 11, 31) },
+    ]);
+    expect(w8benPeriodsFor(plain!, withDefault)).toEqual([
+      { signed: new Date(2023, 4, 15), validUntil: new Date(2026, 11, 31) },
+    ]);
     const none = portfolio([account("x", [])]);
-    expect(w8benDateFor(none.accounts[0]!, none)).toBeNull();
+    expect(w8benPeriodsFor(none.accounts[0]!, none)).toEqual([]);
   });
 
   it("knows whether any W-8BEN is on file", () => {
@@ -278,12 +283,39 @@ describe("W-8BEN by account", () => {
   });
 
   it("treats US dividends on or after the date as post-treaty, in any currency", () => {
-    const date = new Date(2026, 0, 1);
+    const forms = [{ signed: new Date(2026, 0, 1), validUntil: new Date(2029, 11, 31) }];
     const usInEur = dividend("02-01-2026", "X", 1, 1, { currency: "€", country: "USA" });
-    expect(isPostTreaty(usInEur, date)).toBe(true);
-    expect(isPostTreaty(dividend("31-12-2025", "X", 1, 1, { country: "USA" }), date)).toBe(false);
-    expect(isPostTreaty(dividend("02-01-2026", "X", 1, 1, { country: "Germany" }), date)).toBe(false);
-    expect(isPostTreaty(usInEur, null)).toBe(false);
+    expect(isPostTreaty(usInEur, forms)).toBe(true);
+    expect(isPostTreaty(dividend("31-12-2025", "X", 1, 1, { country: "USA" }), forms)).toBe(false);
+    expect(isPostTreaty(dividend("02-01-2026", "X", 1, 1, { country: "Germany" }), forms)).toBe(false);
+    expect(isPostTreaty(usInEur, [])).toBe(false);
+  });
+
+  it("is pre-treaty between a form's expiry and its renewal, post-treaty again after", () => {
+    // Signed 2022: in effect until 31 Dec 2025. Renewed 15 Mar 2026.
+    const p = portfolio([
+      account("x", [], "$", 0, { w8ben: "10-06-2022", renewals: ["15-03-2026"] }),
+    ]);
+    const forms = w8benPeriodsFor(p.accounts[0]!, p);
+    const us = (date: string) => dividend(date, "X", 1, 1, { country: "USA" });
+    expect(isPostTreaty(us("09-06-2022"), forms)).toBe(false); // before the first
+    expect(isPostTreaty(us("31-12-2025"), forms)).toBe(true); // last valid day
+    expect(isPostTreaty(us("01-01-2026"), forms)).toBe(false); // expired
+    expect(isPostTreaty(us("14-03-2026"), forms)).toBe(false);
+    expect(isPostTreaty(us("15-03-2026"), forms)).toBe(true); // renewed
+    expect(isPostTreaty(us("31-12-2029"), forms)).toBe(true);
+    expect(isPostTreaty(us("01-01-2030"), forms)).toBe(false);
+  });
+
+  it("uses the portfolio-wide renewals for accounts without their own form", () => {
+    const p = portfolio([account("plain", [])], {
+      w_8ben_activated_at: "10-06-2022",
+      w_8ben_renewed_at: ["15-03-2026"],
+    });
+    expect(w8benPeriodsFor(p.accounts[0]!, p).map((f) => f.validUntil)).toEqual([
+      new Date(2025, 11, 31),
+      new Date(2029, 11, 31),
+    ]);
   });
 
   it("describes the dates for display", () => {
@@ -308,12 +340,32 @@ describe("W-8BEN validity", () => {
       { w_8ben_activated_at: "15-05-2022" }
     );
     expect(w8benValidity(p, new Date(2026, 11, 1))).toEqual([
-      { label: "own", validUntil: new Date(2029, 11, 31), expired: false },
-      { label: "other accounts", validUntil: new Date(2025, 11, 31), expired: true },
+      { label: "own", validUntil: new Date(2029, 11, 31), expired: false, gaps: [] },
+      { label: "other accounts", validUntil: new Date(2025, 11, 31), expired: true, gaps: [] },
     ]);
     // Still valid on its last day.
     expect(w8benValidity(p, new Date(2025, 11, 31))[1]!.expired).toBe(false);
     expect(w8benValidity(portfolio([account("x", [])]))).toEqual([]);
+    expect(w8benAllExpired(p, new Date(2026, 11, 1))).toBe(false);
+    expect(w8benAllExpired(p, new Date(2030, 0, 1))).toBe(true);
+    expect(w8benAllExpired(portfolio([account("x", [])]))).toBe(false);
+  });
+
+  it("takes renewals into account and reports the gap before a late one", () => {
+    const p = portfolio([
+      account("x", [], "$", 0, {
+        w8ben: "10-06-2022",
+        renewals: ["15-03-2026", "01-06-2029"], // the second one is on time
+      }),
+    ]);
+    expect(w8benValidity(p, new Date(2030, 0, 1))).toEqual([
+      {
+        label: "x",
+        validUntil: new Date(2032, 11, 31),
+        expired: false,
+        gaps: [{ from: new Date(2026, 0, 1), to: new Date(2026, 2, 14) }],
+      },
+    ]);
   });
 });
 

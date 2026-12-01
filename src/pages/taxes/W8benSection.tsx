@@ -9,8 +9,9 @@ import {
   W8BEN_POST_TREATY_RATE,
   toRonAtYearlyRate,
   getCountryFromSymbol,
-  w8benDateFor,
+  w8benPeriodsFor,
   hasW8ben,
+  w8benAllExpired,
   isPostTreaty,
   describeW8benDates,
 } from "../../data/taxCalculator";
@@ -38,7 +39,7 @@ export default function W8benSection() {
     >();
 
     for (const account of portfolio.accounts) {
-      const w8benDate = w8benDateFor(account, portfolio);
+      const w8benPeriods = w8benPeriodsFor(account, portfolio);
       for (const tx of account.transactions) {
         if (tx.type !== "Dividend") continue;
         const country = getCountryFromSymbol(
@@ -66,7 +67,7 @@ export default function W8benSection() {
           year,
           rates
         );
-        if (isPostTreaty(tx, w8benDate)) {
+        if (isPostTreaty(tx, w8benPeriods)) {
           entry.postTreatyGrossRon += grossRon;
           entry.postTreatyFeeRon += feeRon;
         } else {
@@ -140,9 +141,15 @@ export default function W8benSection() {
         <div>
           <h2 className="text-lg font-semibold text-white flex items-center gap-2">
             W-8BEN Treaty
-            <span className="text-xs font-normal bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded-full">
-              Active {describeW8benDates(portfolio)}
-            </span>
+            {w8benAllExpired(portfolio) ? (
+              <span className="text-xs font-normal bg-red-500/20 text-red-300 border border-red-500/30 px-2 py-0.5 rounded-full">
+                Expired
+              </span>
+            ) : (
+              <span className="text-xs font-normal bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded-full">
+                Active {describeW8benDates(portfolio)}
+              </span>
+            )}
           </h2>
           <p className="text-sm text-muted mt-1">
             US dividend withholding reduced from{" "}
@@ -251,7 +258,7 @@ export default function W8benSection() {
         </div>
       ) : (
         <div className="bg-card rounded-xl border border-white/5 text-center text-muted py-8 text-sm">
-          No USD dividends received yet after the W-8BEN activation date.
+          No US dividends received yet.
         </div>
       )}
     </section>

@@ -30,6 +30,7 @@ export interface RawAccount {
   cash: number;
   currency: CurrencySymbol;
   w_8ben_activated_at?: string;
+  w_8ben_renewed_at?: string[];
   dividend_fee?: "tax" | "commission";
   transactions: RawTransaction[];
   [key: string]: unknown;
@@ -38,6 +39,7 @@ export interface RawAccount {
 export interface RawPortfolio {
   updated_at: string;
   w_8ben_activated_at?: string;
+  w_8ben_renewed_at?: string[];
   target_asset_class_distribution: Record<string, number>;
   accounts: RawAccount[];
   watchlist: Array<{ symbol: string; currency: CurrencySymbol; note: string }>;

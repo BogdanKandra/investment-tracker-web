@@ -142,13 +142,18 @@ export function account(
   transactions: Account["transactions"],
   currency: CurrencySymbol = "$",
   cash = 0,
-  opts: { w8ben?: string; dividendFee?: Account["dividend_fee"] } = {}
+  opts: {
+    w8ben?: string;
+    renewals?: string[];
+    dividendFee?: Account["dividend_fee"];
+  } = {}
 ): Account {
   return {
     account_name,
     cash,
     currency,
     ...(opts.w8ben !== undefined && { w_8ben_activated_at: opts.w8ben }),
+    ...(opts.renewals !== undefined && { w_8ben_renewed_at: opts.renewals }),
     ...(opts.dividendFee !== undefined && { dividend_fee: opts.dividendFee }),
     transactions,
   };

@@ -99,6 +99,8 @@ export interface Account {
   currency: CurrencySymbol;
   /** W-8BEN date (DD-MM-YYYY) for this broker; overrides the portfolio-wide one. */
   w_8ben_activated_at?: string;
+  /** Dates (DD-MM-YYYY) of later W-8BEN forms that renewed this one. */
+  w_8ben_renewed_at?: string[];
   /** Meaning of a dividend's `fee` in the file: tax withheld (default) or a broker charge. */
   dividend_fee?: "tax" | "commission";
   transactions: Transaction[];
@@ -116,6 +118,8 @@ export interface PortfolioData {
    *  US dividend withholding from 30% to 10%. Default for accounts that
    *  don't set their own. */
   w_8ben_activated_at?: string;
+  /** Dates (DD-MM-YYYY) of later W-8BEN forms that renewed the default one. */
+  w_8ben_renewed_at?: string[];
   target_asset_class_distribution: Record<string, number>;
   accounts: Account[];
   watchlist: WatchlistItem[];

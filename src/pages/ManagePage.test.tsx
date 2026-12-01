@@ -254,11 +254,17 @@ describe("ManagePage", () => {
       target: { value: "2026-01-02" },
     });
     expect(f.getByText(/In effect until 31 Dec 2029/)).toBeVisible();
+    await user.click(f.getByRole("button", { name: "Add renewal" }));
+    fireEvent.change(f.getByLabelText("W-8BEN renewal 1"), {
+      target: { value: "2029-11-20" },
+    });
+    expect(f.getByText(/In effect until 31 Dec 2032/)).toBeVisible();
     await user.click(f.getByRole("button", { name: "Save changes" }));
     expect(saves[0]!.accounts[0]).toMatchObject({
       account_name: "usd_broker",
       cash: 750.25,
       w_8ben_activated_at: "02-01-2026",
+      w_8ben_renewed_at: ["20-11-2029"],
     });
     expect(saves[0]!.accounts[0]).not.toHaveProperty("dividend_fee");
 

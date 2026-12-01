@@ -82,6 +82,7 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
       "cash": 2840.5,
       "currency": "$", // "$", "€", "RON" or "DKK"
       "w_8ben_activated_at": "02-01-2026", // optional: this broker's W-8BEN date
+      "w_8ben_renewed_at": ["15-11-2029"], // optional: later forms that renewed it
       "dividend_fee": "tax", // optional: "tax" (default) or "commission"
       "transactions": [
         {
@@ -122,14 +123,17 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
   - **Dividend in an account with `"dividend_fee": "commission"`**: the
     broker's charge on the payment, not tax. Use this when the dividend is
     recorded already net of tax (e.g. Romanian dividends at TradeVille).
-- **W-8BEN** is filed per broker. An account's `w_8ben_activated_at` applies
-  to its own dividends; accounts without one use the top-level date. A
-  dividend counts as post-treaty when its company is in the USA (by
-  `country`, ISIN or symbol, whatever the payment currency) and it was paid
-  on or after that date. A W-8BEN stays in effect until 31 December of the
-  third year after the year it was signed (one signed in 2026 lasts until
-  31 Dec 2029). The Taxes and Dividends pages show when each form runs out,
-  taking the date entered as the signing date.
+- **W-8BEN** is filed per broker. An account's `w_8ben_activated_at` (the
+  first form) and `w_8ben_renewed_at` (the forms signed after it) apply to
+  its own dividends; accounts without a first form of their own use the
+  top-level dates. A W-8BEN stays in effect until 31 December of the third
+  year after the year it was signed (one signed in 2026 lasts until
+  31 Dec 2029), taking the date entered as the signing date. A dividend
+  counts as post-treaty when its company is in the USA (by `country`, ISIN
+  or symbol, whatever the payment currency) and it was paid while a form was
+  in effect. Between a form's expiry and the next renewal, US dividends are
+  pre-treaty again. The Taxes and Dividends pages show when each form runs
+  out and any such gap; on the Manage page, add renewals to the account.
 - `country` (optional) is the country of the issuer, used to group dividends
   for tax. Without it the app guesses from `isin`, the symbol suffix
   (`.RO`, `.PA`, `.DE`, `.AS`) or the currency. The suffix is where the

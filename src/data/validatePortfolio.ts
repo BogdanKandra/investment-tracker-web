@@ -4,6 +4,7 @@ import {
   type PortfolioData,
   type TransactionType,
 } from "../types";
+import { parseDate } from "../utils/dates";
 
 const CURRENCIES: readonly CurrencySymbol[] = CURRENCY_SYMBOLS;
 const TRANSACTION_TYPES: readonly TransactionType[] = [
@@ -74,6 +75,24 @@ export function validatePortfolio(data: unknown): PortfolioData {
     if (v === undefined && optional) return;
     if (!isValidDate(v)) fail(`${path}.${key}`, "expected a date as DD-MM-YYYY");
   };
+  /** Optional W-8BEN renewals: a list of dates after the first form. */
+  const renewals = (o: Json, path: string) => {
+    const v = o.w_8ben_renewed_at;
+    if (v === undefined) return;
+    const key = `${path}.w_8ben_renewed_at`;
+    if (!Array.isArray(v)) return fail(key, "expected a list of dates");
+    if (!isValidDate(o.w_8ben_activated_at)) {
+      return fail(key, "renewals need w_8ben_activated_at (the first form)");
+    }
+    const first = parseDate(o.w_8ben_activated_at as string);
+    v.forEach((d: unknown, i) => {
+      if (!isValidDate(d)) {
+        fail(`${key}[${i}]`, "expected a date as DD-MM-YYYY");
+      } else if (parseDate(d as string) <= first) {
+        fail(`${key}[${i}]`, "expected a date after w_8ben_activated_at");
+      }
+    });
+  };
   const currency = (o: Json, key: string, path: string) => {
     if (!CURRENCIES.includes(o[key] as CurrencySymbol)) {
       fail(`${path}.${key}`, `expected one of ${CURRENCIES.join(", ")}`);
@@ -86,6 +105,7 @@ export function validatePortfolio(data: unknown): PortfolioData {
 
   date(data, "updated_at", "(root)");
   date(data, "w_8ben_activated_at", "(root)", true);
+  renewals(data, "(root)");
 
   const targets = data.target_asset_class_distribution;
   if (!isObject(targets)) {
@@ -108,6 +128,7 @@ export function validatePortfolio(data: unknown): PortfolioData {
       num(acct, "cash", ap);
       currency(acct, "currency", ap);
       date(acct, "w_8ben_activated_at", ap, true);
+      renewals(acct, ap);
       if (
         acct.dividend_fee !== undefined &&
         !DIVIDEND_FEE_MEANINGS.includes(acct.dividend_fee as string)
