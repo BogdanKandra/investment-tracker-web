@@ -188,3 +188,54 @@ describe("validatePortfolio account settings", () => {
     ]);
   });
 });
+
+describe("validatePortfolio investment plan and targets", () => {
+  const withPlan = (plan: unknown) => ({ ...rawSample(), investment_plan: plan });
+
+  it("accepts a portfolio without a plan, and a full plan", () => {
+    expect(problemsOf(rawSample())).toEqual([]);
+    const p = validatePortfolio(
+      withPlan({
+        monthly_contribution: 500,
+        contribution_currency: "€",
+        drift_threshold_pp: 5,
+        position_limit_pct: 10,
+        currency_limit_pct: 70,
+        default_mode: "peak",
+      })
+    );
+    expect(p.investment_plan?.monthly_contribution).toBe(500);
+  });
+
+  it("reports each wrong plan field with its path", () => {
+    expect(
+      problemsOf(
+        withPlan({
+          monthly_contribution: -1,
+          contribution_currency: "GBP",
+          drift_threshold_pp: 101,
+          position_limit_pct: "10",
+          default_mode: "yolo",
+        })
+      )
+    ).toEqual([
+      "investment_plan.monthly_contribution: expected a number ≥ 0",
+      "investment_plan.drift_threshold_pp: expected a number from 0 to 100",
+      "investment_plan.position_limit_pct: expected a number",
+      "investment_plan.contribution_currency: expected one of $, €, RON, DKK",
+      "investment_plan.default_mode: expected one of contribute, rebalance, peak",
+    ]);
+    expect(problemsOf(withPlan([]))).toEqual([
+      "investment_plan: expected an object",
+    ]);
+  });
+
+  it("rejects negative targets", () => {
+    expect(
+      problemsOf({
+        ...rawSample(),
+        target_asset_class_distribution: { ETF: -5, Cash: 105 },
+      })
+    ).toEqual(["target_asset_class_distribution.ETF: expected a number ≥ 0"]);
+  });
+});

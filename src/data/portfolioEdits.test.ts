@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   addAccount,
+  applyEdit,
   addTransaction,
   deleteAccount,
   deleteTransaction,
   PortfolioEditError,
+  setInvestmentPlan,
+  setTargetDistribution,
   todayDdMmYyyy,
   updateAccount,
   updateTransaction,
@@ -183,5 +186,81 @@ describe("todayDdMmYyyy", () => {
   it("formats the file's date format", () => {
     expect(todayDdMmYyyy(new Date(2026, 10, 30))).toBe("30-11-2026");
     expect(todayDdMmYyyy(new Date(2026, 0, 5))).toBe("05-01-2026");
+  });
+});
+
+describe("plan and target edits", () => {
+  it("adds the plan right after the targets, dropping empty fields", () => {
+    const next = setInvestmentPlan(sample(), {
+      monthly_contribution: 300,
+      contribution_currency: "€",
+      default_mode: undefined,
+    });
+    expect(Object.keys(next)).toEqual([
+      "updated_at",
+      "target_asset_class_distribution",
+      "investment_plan",
+      "accounts",
+      "watchlist",
+    ]);
+    expect(next.investment_plan).toEqual({
+      monthly_contribution: 300,
+      contribution_currency: "€",
+    });
+  });
+
+  it("replaces an existing plan in place", () => {
+    const once = setInvestmentPlan(sample(), { monthly_contribution: 1 });
+    const twice = setInvestmentPlan(once, { drift_threshold_pp: 3 });
+    expect(Object.keys(twice)).toEqual(Object.keys(once));
+    expect(twice.investment_plan).toEqual({ drift_threshold_pp: 3 });
+  });
+
+  it("rejects a plan with an empty or negative number", () => {
+    expect(() =>
+      setInvestmentPlan(sample(), { monthly_contribution: NaN })
+    ).toThrow(PortfolioEditError);
+    expect(() =>
+      setInvestmentPlan(sample(), { drift_threshold_pp: -1 })
+    ).toThrow("drift threshold pp must be a number of 0 or more.");
+  });
+
+  it("saves targets that add up to 100%", () => {
+    const next = setTargetDistribution(sample(), {
+      "US Stocks": 59.995,
+      ETF: 40,
+      Crypto: 0,
+      Cash: 0.01,
+    });
+    expect(next.target_asset_class_distribution).toEqual({
+      "US Stocks": 59.995,
+      ETF: 40,
+      Crypto: 0,
+      Cash: 0.01,
+    });
+    expect(Object.keys(next)).toEqual(Object.keys(sample()));
+  });
+
+  it("rejects targets that don't add up, are out of range or empty", () => {
+    expect(() =>
+      setTargetDistribution(sample(), { ETF: 60, Cash: 37.5 })
+    ).toThrow("Targets must add up to 100% (now 97.5%).");
+    expect(() =>
+      setTargetDistribution(sample(), { ETF: 110, Cash: -10 })
+    ).toThrow("The target for ETF must be between 0 and 100.");
+    expect(() => setTargetDistribution(sample(), {})).toThrow(
+      "Set a target for at least one class."
+    );
+  });
+
+  it("round-trips the plan through applyEdit and validation", () => {
+    const { raw, portfolio } = applyEdit(
+      sample(),
+      (p) => setInvestmentPlan(p, { default_mode: "rebalance" }),
+      new Date(2026, 11, 2)
+    );
+    expect(raw.investment_plan).toEqual({ default_mode: "rebalance" });
+    expect(portfolio.investment_plan).toEqual({ default_mode: "rebalance" });
+    expect(raw.updated_at).toBe("02-12-2026");
   });
 });

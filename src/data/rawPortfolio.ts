@@ -1,4 +1,8 @@
-import type { CurrencySymbol, TransactionType } from "../types";
+import type {
+  CurrencySymbol,
+  InvestmentPlan,
+  TransactionType,
+} from "../types";
 
 /**
  * The shape of data/portfolio.json as stored on disk, before the loader maps
@@ -41,6 +45,7 @@ export interface RawPortfolio {
   w_8ben_activated_at?: string;
   w_8ben_renewed_at?: string[];
   target_asset_class_distribution: Record<string, number>;
+  investment_plan?: InvestmentPlan;
   accounts: RawAccount[];
   watchlist: Array<{ symbol: string; currency: CurrencySymbol; note: string }>;
   [key: string]: unknown;

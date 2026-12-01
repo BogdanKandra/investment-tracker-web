@@ -10,6 +10,7 @@ const HoldingsPage = lazy(() => import("./pages/HoldingsPage"));
 const TransactionsPage = lazy(() => import("./pages/TransactionsPage"));
 const DividendsPage = lazy(() => import("./pages/DividendsPage"));
 const PerformancePage = lazy(() => import("./pages/PerformancePage"));
+const InsightsPage = lazy(() => import("./pages/InsightsPage"));
 const WatchlistPage = lazy(() => import("./pages/WatchlistPage"));
 const TaxesPage = lazy(() => import("./pages/TaxesPage"));
 const ManagePage = lazy(() => import("./pages/ManagePage"));
@@ -34,6 +35,7 @@ export default function App() {
               <Route path="/transactions" element={<TransactionsPage />} />
               <Route path="/dividends" element={<DividendsPage />} />
               <Route path="/performance" element={<PerformancePage />} />
+              <Route path="/insights" element={<InsightsPage />} />
               <Route path="/watchlist" element={<WatchlistPage />} />
               <Route path="/taxes" element={<TaxesPage />} />
               <Route path="/manage" element={<ManagePage />} />

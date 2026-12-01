@@ -8,6 +8,14 @@
         "International Stocks": 15,
         "US Stocks": 47
     },
+    "investment_plan": {
+        "monthly_contribution": 500,
+        "contribution_currency": "€",
+        "drift_threshold_pp": 5,
+        "position_limit_pct": 10,
+        "currency_limit_pct": 70,
+        "default_mode": "contribute"
+    },
     "accounts": [
         {
             "account_name": "broker_usd",

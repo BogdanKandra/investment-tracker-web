@@ -1,10 +1,13 @@
 import {
   CURRENCY_SYMBOLS,
+  REBALANCE_MODES,
   type CurrencySymbol,
   type PortfolioData,
+  type RebalanceMode,
   type TransactionType,
 } from "../types";
 import { parseDate } from "../utils/dates";
+import { PLAN_LIMITS } from "./investmentPlan";
 
 const CURRENCIES: readonly CurrencySymbol[] = CURRENCY_SYMBOLS;
 const TRANSACTION_TYPES: readonly TransactionType[] = [
@@ -112,8 +115,46 @@ export function validatePortfolio(data: unknown): PortfolioData {
     fail("target_asset_class_distribution", "expected an object");
   } else {
     for (const [k, v] of Object.entries(targets)) {
-      if (typeof v !== "number") {
+      if (typeof v !== "number" || !Number.isFinite(v)) {
         fail(`target_asset_class_distribution.${k}`, "expected a number");
+      } else if (v < 0) {
+        fail(`target_asset_class_distribution.${k}`, "expected a number ≥ 0");
+      }
+    }
+  }
+
+  const plan = data.investment_plan;
+  if (plan !== undefined) {
+    if (!isObject(plan)) {
+      fail("investment_plan", "expected an object");
+    } else {
+      const inRange = (key: string, max = Infinity) => {
+        const v = plan[key];
+        if (v === undefined) return;
+        if (typeof v !== "number" || !Number.isFinite(v)) {
+          fail(`investment_plan.${key}`, "expected a number");
+        } else if (v < 0 || v > max) {
+          fail(
+            `investment_plan.${key}`,
+            max === Infinity
+              ? "expected a number ≥ 0"
+              : `expected a number from 0 to ${max}`
+          );
+        }
+      };
+      inRange("monthly_contribution");
+      for (const [key, max] of Object.entries(PLAN_LIMITS)) inRange(key, max);
+      if (plan.contribution_currency !== undefined) {
+        currency(plan, "contribution_currency", "investment_plan");
+      }
+      if (
+        plan.default_mode !== undefined &&
+        !REBALANCE_MODES.includes(plan.default_mode as RebalanceMode)
+      ) {
+        fail(
+          "investment_plan.default_mode",
+          `expected one of ${REBALANCE_MODES.join(", ")}`
+        );
       }
     }
   }

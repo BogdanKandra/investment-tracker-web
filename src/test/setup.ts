@@ -4,10 +4,12 @@ import { cleanup } from "@testing-library/react";
 import { cloneElement, createElement, isValidElement } from "react";
 import type { ReactElement } from "react";
 import { clearPriceCache } from "../api/priceCache";
+import { clearPeakCache } from "../api/peakCache";
 
 afterEach(() => {
   cleanup();
   clearPriceCache();
+  clearPeakCache();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

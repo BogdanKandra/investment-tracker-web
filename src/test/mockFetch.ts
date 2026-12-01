@@ -6,6 +6,11 @@ export const MOCK_RATES_PER_USD = { USD: 1, EUR: 0.9, RON: 4.5, DKK: 9 };
 
 interface MockFetchOptions {
   prices?: Record<string, number>;
+  /**
+   * High of a symbol's first daily bar (its 52-week peak when above the
+   * price). By default every bar's high is its close.
+   */
+  highs?: Record<string, number>;
   /** Make the exchange-rate API fail. */
   ratesDown?: boolean;
 }
@@ -24,6 +29,7 @@ function json(body: unknown, status = 200): Response {
  */
 export function mockFetch({
   prices = SAMPLE_PRICES,
+  highs = {},
   ratesDown = false,
 }: MockFetchOptions = {}) {
   const fn = vi.fn(async (input: RequestInfo | URL) => {
@@ -43,6 +49,7 @@ export function mockFetch({
       const start = Date.UTC(2026, 9, 1) / 1000;
       const timestamp = [start, start + day, start + 2 * day];
       const close = [price * 0.98, price * 0.99, price];
+      const high = [highs[symbol] ?? close[0]!, close[1]!, close[2]!];
       return json({
         chart: {
           result: [
@@ -50,7 +57,7 @@ export function mockFetch({
               meta: { regularMarketPrice: price, currency: "USD" },
               timestamp,
               indicators: {
-                quote: [{ open: close, high: close, low: close, close }],
+                quote: [{ open: close, high, low: close, close }],
               },
             },
           ],

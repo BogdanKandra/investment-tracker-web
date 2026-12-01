@@ -1,38 +1,8 @@
 import { usePortfolio } from "../context/usePortfolio";
 import AccountsEditor from "./manage/AccountsEditor";
 import TransactionsEditor from "./manage/TransactionsEditor";
-import { useSaveStatus, type SaveStatus } from "./manage/useSaveStatus";
-
-function StatusMessage({ status }: { status: SaveStatus }) {
-  if (status.kind === "saved") {
-    return (
-      <div
-        role="status"
-        className="mb-6 rounded-lg border border-green-500/40 bg-green-500/10 px-4 py-2 text-sm text-green-300"
-      >
-        {status.message}
-      </div>
-    );
-  }
-  if (status.kind === "error") {
-    return (
-      <div
-        role="alert"
-        className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-300"
-      >
-        <p>Not saved. {status.message}</p>
-        {status.problems.length > 0 && (
-          <ul className="list-disc ml-5 mt-1">
-            {status.problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-    );
-  }
-  return null;
-}
+import { useSaveStatus } from "./manage/useSaveStatus";
+import SaveStatusMessage from "../components/common/SaveStatusMessage";
 
 /**
  * Edits data/portfolio.json: transactions of every type and account
@@ -72,7 +42,7 @@ export default function ManagePage() {
         </div>
       ) : (
         <>
-          <StatusMessage status={status} />
+          <SaveStatusMessage status={status} />
           <AccountsEditor editing={editing} busy={busy} run={run} />
           <TransactionsEditor editing={editing} busy={busy} run={run} />
         </>

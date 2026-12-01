@@ -6,6 +6,7 @@ const NAV_ITEMS = [
   { to: "/transactions", label: "Transactions", icon: "📋" },
   { to: "/dividends", label: "Dividends", icon: "💰" },
   { to: "/performance", label: "Performance", icon: "📈" },
+  { to: "/insights", label: "Insights", icon: "🧭" },
   { to: "/watchlist", label: "Watchlist", icon: "👁" },
   { to: "/taxes", label: "Taxes", icon: "🧾" },
   { to: "/manage", label: "Manage Data", icon: "✏️" },
