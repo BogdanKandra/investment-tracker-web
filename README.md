@@ -129,7 +129,17 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
   on or after that date.
 - `country` (optional) is the country of the issuer, used to group dividends
   for tax. Without it the app guesses from `isin`, the symbol suffix
-  (`.RO`, `.PA`, `.DE`, `.AS`) or the currency.
+  (`.RO`, `.PA`, `.DE`, `.AS`) or the currency. The suffix is where the
+  share trades, not where the company is based (e.g. an Irish ETF traded as
+  `XAIX.DE`), so set it explicitly when they differ.
+- **Bonus shares** (free shares, e.g. from a capital increase through
+  reserves) are a `Buy` with `"price": 0`. They join the position at no
+  cost, lowering its average cost. The Manage page offers them as the
+  "Bonus shares" type.
+- **Subscription rights** from a rights issue are their own symbol: record
+  receiving them as bonus shares and selling them as a `Sell`, so the
+  proceeds count as a gain on securities rather than a dividend (e.g.
+  `ETL.PA-DPS` for Eutelsat's 2025 rights).
 
 The file is validated when it loads. If something is wrong, the app shows
 every problem with its location (for example
@@ -145,6 +155,9 @@ every problem with its location (for example
   page says so ("No live price for …"), since its gain would otherwise show
   as 0% with no explanation. Price lookups are cached for 5 minutes and shared
   between pages.
+- When Yahoo has no price history for a symbol (e.g. a delisted or acquired
+  stock), the holding's chart shows your own trade prices instead, with a
+  note saying so.
 - **Exchange rates** come from exchangerate-api.com. If that fails, built-in
   rates from mid-2024 are used and the header shows
   "FX: built-in fallback rates".
@@ -169,12 +182,17 @@ Rules the app uses:
   average missing or covering only part of the year), the section shows an
   "Estimate" notice.
 - **Foreign dividends and interest:** the Romanian tax is the year's rate on
-  the gross amount, minus a credit for tax already withheld (abroad, or at
-  source by a Romanian bank). The credit is worked out **per country per
-  year** and never exceeds the Romanian tax on that country's income:
-  over-withholding on one payment offsets another from the same country, but
-  not another country's, and never gives a refund. Romanian dividends are
-  already taxed at source and need no declaration.
+  the gross amount, minus a credit for tax already withheld abroad. The
+  credit is worked out **per country per year** and never exceeds the
+  Romanian tax on that country's income: over-withholding on one payment
+  offsets another from the same country, but not another country's, and never
+  gives a refund. Romanian dividends are already taxed at source and need no
+  declaration.
+- **Romanian-source interest** is credited **per payment**: each payer's
+  withholding is final for its own payment, so a bank that withheld too much
+  on one payment doesn't cover tax another payer didn't withhold. Interest
+  with nothing withheld (e.g. a deposit where the bank didn't withhold) shows
+  the full rate as due, to declare and pay yourself.
 - **Interest** tax is waived when it would be 0.5 or less per payment.
 - **Gains on sells** use the average purchase cost per account and symbol,
   as Romanian brokers do (holdings show the same average cost). The Sell P&L
@@ -192,10 +210,11 @@ Check each one against the ANAF guide for the _declarația unică_ or with an
 accountant before relying on the figures for a declaration:
 
 1. **Foreign tax credit, per country per year.** The app credits tax withheld
-   abroad (and at source) against the Romanian tax on each country's total
-   income for the year, capped at that Romanian tax. Confirm that the credit
-   is applied per country and per year, rather than per payment, and what
-   proof of the foreign tax is required.
+   abroad against the Romanian tax on each country's total income for the
+   year, capped at that Romanian tax (Romanian-source interest is credited
+   per payment instead). Confirm that the credit is applied per country and
+   per year, rather than per payment, and what proof of the foreign tax is
+   required.
 2. **Interest tax rate for 2026.** `TAX_YEARS` uses 10%. That is inferred from
    a Romanian bank still withholding 10% on interest during 2026, not taken
    from the law. Confirm the rate (and whether it changed along with the

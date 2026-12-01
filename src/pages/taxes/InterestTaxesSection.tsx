@@ -139,7 +139,10 @@ export default function InterestTaxesSection() {
             grossRon: r.grossAmountRon,
             withheldRon: r.feeRon,
           })),
-        INTEREST_TAX_RATE
+        INTEREST_TAX_RATE,
+        // Romanian payers withhold final tax per payment: one payer's
+        // excess can't cover tax another payer didn't withhold.
+        { perPayment: (country) => country === "Romania" }
       ),
     [interestRows, INTEREST_TAX_RATE]
   );
@@ -378,8 +381,9 @@ export default function InterestTaxesSection() {
         <p className="text-xs text-muted mb-3">
           Income tax on interest is {ratePct} of each payment where that exceeds
           0.5 currency units (smaller payments are tax-exempt). Tax already
-          withheld, e.g. by a Romanian bank, is credited per country, up to the
-          Romanian tax.
+          withheld is credited up to the Romanian tax: payment by payment for
+          Romanian-source interest (each payer's withholding covers only its own
+          payment), per country for interest from abroad.
         </p>
         <div className="space-y-3">
           {interestCredit.lines.map((l) => (

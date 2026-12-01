@@ -181,24 +181,43 @@ export interface TaxCreditResult {
  */
 export function computeTaxCredit(
   rows: Iterable<TaxCreditInput>,
-  rate: number
+  rate: number,
+  options: {
+    /**
+     * Countries whose credit is worked out payment by payment, so one
+     * payment's excess withholding can't cover another's missing tax. Use
+     * it for Romanian-source income, where each payer's withholding is
+     * final for that payment.
+     */
+    perPayment?: (country: string) => boolean;
+  } = {}
 ): TaxCreditResult {
-  const byCountry = new Map<string, { grossRon: number; withheldRon: number }>();
+  const byCountry = new Map<
+    string,
+    { grossRon: number; withheldRon: number; creditRon: number }
+  >();
   for (const r of rows) {
-    const e = byCountry.get(r.country) ?? { grossRon: 0, withheldRon: 0 };
+    const e = byCountry.get(r.country) ?? {
+      grossRon: 0,
+      withheldRon: 0,
+      creditRon: 0,
+    };
     e.grossRon += r.grossRon;
     e.withheldRon += r.withheldRon;
+    e.creditRon += Math.min(r.withheldRon, rate * r.grossRon);
     byCountry.set(r.country, e);
   }
 
   const lines: TaxCreditLine[] = [];
-  for (const [country, { grossRon, withheldRon }] of byCountry) {
-    const romanianTaxRon = rate * grossRon;
-    const creditRon = Math.min(withheldRon, romanianTaxRon);
+  for (const [country, e] of byCountry) {
+    const romanianTaxRon = rate * e.grossRon;
+    const creditRon = options.perPayment?.(country)
+      ? e.creditRon
+      : Math.min(e.withheldRon, romanianTaxRon);
     lines.push({
       country,
-      grossRon,
-      withheldRon,
+      grossRon: e.grossRon,
+      withheldRon: e.withheldRon,
       romanianTaxRon,
       creditRon,
       dueRon: romanianTaxRon - creditRon,

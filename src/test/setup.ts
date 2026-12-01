@@ -19,6 +19,7 @@ vi.mock("lightweight-charts", () => {
   const chart = () => ({
     addCandlestickSeries: vi.fn(series),
     addHistogramSeries: vi.fn(series),
+    addLineSeries: vi.fn(series),
     removeSeries: vi.fn(),
     priceScale: vi.fn(() => ({ applyOptions: vi.fn() })),
     timeScale: vi.fn(() => ({ fitContent: vi.fn() })),

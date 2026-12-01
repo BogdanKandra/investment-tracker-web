@@ -358,3 +358,32 @@ describe("computeTaxCredit", () => {
     });
   });
 });
+
+describe("computeTaxCredit per payment", () => {
+  // Romanian interest at 10%: one payer withheld too much, another nothing.
+  const rows = [
+    { country: "Romania", grossRon: 100, withheldRon: 13 }, // 3 over
+    { country: "Romania", grossRon: 63.41, withheldRon: 0 }, // 6.341 missing
+  ];
+
+  it("doesn't let one payment's excess cover another's missing tax", () => {
+    const r = computeTaxCredit(rows, 0.1, { perPayment: (c) => c === "Romania" });
+    expect(r.lines[0]).toMatchObject({ country: "Romania", grossRon: 163.41, withheldRon: 13 });
+    expect(r.creditRon).toBeCloseTo(10, 9); // capped per payment: 10 + 0
+    expect(r.dueRon).toBeCloseTo(6.341, 9);
+  });
+
+  it("offsets within the country when not per payment", () => {
+    const r = computeTaxCredit(rows, 0.1);
+    expect(r.dueRon).toBeCloseTo(16.341 - 13, 9);
+  });
+
+  it("only applies to the chosen countries", () => {
+    const r = computeTaxCredit(
+      [...rows, { country: "Poland", grossRon: 100, withheldRon: 15 }, { country: "Poland", grossRon: 100, withheldRon: 0 }],
+      0.1,
+      { perPayment: (c) => c === "Romania" }
+    );
+    expect(r.lines.find((l) => l.country === "Poland")!.dueRon).toBeCloseTo(5, 9); // 20 - 15
+  });
+});

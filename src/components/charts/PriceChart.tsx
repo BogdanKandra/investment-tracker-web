@@ -15,6 +15,7 @@ import { parseDate, toChartDate } from "../../utils/dates";
 import { formatCurrency } from "../../utils/currency";
 import { formatPercent } from "../../utils/numbers";
 import StatsCard from "../common/StatsCard";
+import { tradePricePoints } from "./tradePrices";
 
 const DEFAULT_TIME_RANGES: TimeRange[] = [
   "1D",
@@ -46,9 +47,11 @@ export default function PriceChart({
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const liqSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const tradeSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
   const [range, setRange] = useState<TimeRange>("6M");
   const [loading, setLoading] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
+  /** "market": price history; "trades": own trade prices; "none": nothing. */
+  const [source, setSource] = useState<"market" | "trades" | "none">("market");
 
   useEffect(() => {
     if (!chartContainerRef.current) return;
@@ -101,6 +104,7 @@ export default function PriceChart({
       chartRef.current = null;
       seriesRef.current = null;
       liqSeriesRef.current = null;
+      tradeSeriesRef.current = null;
     };
   }, [range]);
 
@@ -113,8 +117,49 @@ export default function PriceChart({
     fetchHistoricalData(holding.symbol, range).then((result) => {
       if (cancelled || !seriesRef.current) return;
       setLoading(false);
-      setUnavailable(result === null);
-      const data = result ?? [];
+
+      const chart = chartRef.current;
+      if (chart && tradeSeriesRef.current) {
+        chart.removeSeries(tradeSeriesRef.current);
+        tradeSeriesRef.current = null;
+      }
+
+      // No market history (e.g. delisted): plot the holding's own trades.
+      if (result === null) {
+        seriesRef.current.setData([]);
+        seriesRef.current.setMarkers([]);
+        const points = tradePricePoints(holding);
+        if (!chart || points.length === 0) {
+          setSource("none");
+          return;
+        }
+        const line = chart.addLineSeries({
+          color: "#60a5fa",
+          lineWidth: 2,
+          pointMarkersVisible: true,
+        });
+        line.setData(
+          points.map((p) => ({ time: p.time as Time, value: p.value }))
+        );
+        line.setMarkers(
+          buildMarkers(
+            holding,
+            points.map((p) => ({
+              time: p.time,
+              open: p.value,
+              high: p.value,
+              low: p.value,
+              close: p.value,
+            }))
+          )
+        );
+        tradeSeriesRef.current = line;
+        chart.timeScale().fitContent();
+        setSource("trades");
+        return;
+      }
+      setSource("market");
+      const data = result;
 
       const chartData: CandlestickData<Time>[] = data.map((d: OhlcData) => ({
         time: d.time as Time,
@@ -129,7 +174,6 @@ export default function PriceChart({
       const markers = buildMarkers(holding, data);
       seriesRef.current.setMarkers(markers);
 
-      const chart = chartRef.current;
       if (chart) {
         if (liqSeriesRef.current) {
           chart.removeSeries(liqSeriesRef.current);
@@ -215,7 +259,7 @@ export default function PriceChart({
             <div className="text-muted text-sm">Loading chart...</div>
           </div>
         )}
-        {!loading && unavailable && (
+        {!loading && source === "none" && (
           <div
             role="status"
             className="absolute inset-0 flex items-center justify-center bg-surface/50 z-10"
@@ -227,6 +271,13 @@ export default function PriceChart({
         )}
         <div ref={chartContainerRef} />
       </div>
+      {!loading && source === "trades" && (
+        <p role="status" className="text-xs text-muted mt-2">
+          No price history from Yahoo Finance for {holding.symbol} (e.g.
+          delisted or acquired). The line shows your own trade prices instead,
+          for all dates.
+        </p>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
         <StatsCard
@@ -308,7 +359,11 @@ function buildMarkers(
         position: "belowBar",
         color: "#16a34a",
         shape: "arrowUp",
-        text: `Buy ${tx.shares}@${tx.price.toFixed(2)}`,
+        // A Buy at price 0 is bonus (free) shares.
+        text:
+          tx.price === 0
+            ? `Bonus ${tx.shares}`
+            : `Buy ${tx.shares}@${tx.price.toFixed(2)}`,
       });
     } else if (tx.type === "Sell") {
       markers.push({
