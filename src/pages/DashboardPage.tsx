@@ -24,26 +24,7 @@ import { getCurrentHoldings as getPerAccountHoldings } from "../data/holdingAggr
 import { dividendNet, type Transaction, type CurrencySymbol } from "../types";
 import { useTableSort } from "../hooks/useTableSort";
 import SortableTh from "../components/common/SortableTh";
-
-function getAssetClass(holding: {
-  symbol: string;
-  name: string;
-  transactions: Transaction[];
-}): string {
-  const { symbol, name } = holding;
-
-  if (/^[A-Z]+-[A-Z]{3}$/.test(symbol)) return "Crypto";
-
-  const upper = (name + " " + symbol).toUpperCase();
-  if (upper.includes("ETF")) return "ETF";
-
-  const country = holding.transactions.find((t) => t.country)?.country;
-  if (country && country !== "USA") return "International Stocks";
-
-  if (symbol.includes(".")) return "International Stocks";
-
-  return "US Stocks";
-}
+import { getAssetClass } from "../data/assetClass";
 
 const TOOLTIP_STYLE = {
   contentStyle: {
