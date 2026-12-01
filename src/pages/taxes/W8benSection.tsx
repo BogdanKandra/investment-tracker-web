@@ -15,6 +15,7 @@ import {
   describeW8benDates,
 } from "../../data/taxCalculator";
 import SortableTh from "../../components/common/SortableTh";
+import W8benValidityNote from "../../components/common/W8benValidityNote";
 
 export default function W8benSection() {
   const { portfolio, rates } = usePortfolio();
@@ -155,6 +156,10 @@ export default function W8benSection() {
             . Post-treaty net dividends are higher, which increases the taxable
             base for Romanian CASS.
           </p>
+          <W8benValidityNote
+            portfolio={portfolio}
+            className="text-sm text-muted mt-1"
+          />
         </div>
       </div>
 

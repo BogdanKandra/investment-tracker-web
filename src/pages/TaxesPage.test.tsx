@@ -105,6 +105,12 @@ describe("TaxesPage", () => {
     renderWithPortfolio(<TaxesPage />);
     const w8 = section(/^W-8BEN Treaty/);
     expect(within(w8).getByText("Active since 01 Jan 2025")).toBeVisible();
+    // Signed in 2025: in effect until the end of 2028.
+    expect(
+      within(w8).getByText(
+        /stays in effect until 31 December of the third year/
+      )
+    ).toHaveTextContent("Valid until 31 Dec 2028.");
     // $30 gross = 134.12 RON at the 2025 average; saved 30% - 10% of it
     expect(
       within(labelled(w8, "Total Tax Saved (RON)")).getByText("RON 26.82")
@@ -113,6 +119,17 @@ describe("TaxesPage", () => {
     expect(row.getByText("2025")).toBeVisible();
     expect(row.getByText("RON 134.12")).toBeVisible();
     expect(row.getByText("RON 13.41")).toBeVisible(); // $3 withheld
+  });
+
+  it("says when a W-8BEN has run out", () => {
+    vi.setSystemTime(new Date(2029, 0, 15));
+    renderWithPortfolio(<TaxesPage />);
+    const note = within(section(/^W-8BEN Treaty/)).getByText(
+      /stays in effect until/
+    );
+    expect(note).toHaveTextContent(
+      "Expired 31 Dec 2028: file a new one with the broker."
+    );
   });
 
   it("hides the W-8BEN section when the treaty is not active", () => {

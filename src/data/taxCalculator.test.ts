@@ -14,6 +14,8 @@ import {
   hasW8ben,
   isPostTreaty,
   describeW8benDates,
+  w8benValidUntil,
+  w8benValidity,
 } from "./taxCalculator";
 import { OFFICIAL_YEARLY_AVERAGES } from "./bnrRates";
 import {
@@ -291,6 +293,27 @@ describe("W-8BEN by account", () => {
     expect(
       describeW8benDates(portfolio([account("a", [])], { w_8ben_activated_at: "15-05-2023" }))
     ).toBe("since 15 May 2023");
+  });
+});
+
+describe("W-8BEN validity", () => {
+  it("lasts until the end of the third year after the year of signing", () => {
+    expect(w8benValidUntil(new Date(2026, 0, 2))).toEqual(new Date(2029, 11, 31));
+    expect(w8benValidUntil(new Date(2025, 11, 31))).toEqual(new Date(2028, 11, 31));
+  });
+
+  it("lists each form on file and whether it has run out", () => {
+    const p = portfolio(
+      [account("own", [], "$", 0, { w8ben: "02-01-2026" }), account("plain", [])],
+      { w_8ben_activated_at: "15-05-2022" }
+    );
+    expect(w8benValidity(p, new Date(2026, 11, 1))).toEqual([
+      { label: "own", validUntil: new Date(2029, 11, 31), expired: false },
+      { label: "other accounts", validUntil: new Date(2025, 11, 31), expired: true },
+    ]);
+    // Still valid on its last day.
+    expect(w8benValidity(p, new Date(2025, 11, 31))[1]!.expired).toBe(false);
+    expect(w8benValidity(portfolio([account("x", [])]))).toEqual([]);
   });
 });
 

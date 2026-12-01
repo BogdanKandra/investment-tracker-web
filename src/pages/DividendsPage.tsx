@@ -18,6 +18,7 @@ import { formatCurrency, convertCurrency } from "../utils/currency";
 import { parseDate, formatDateStr } from "../utils/dates";
 import { dividendNet, type DividendTransaction } from "../types";
 import SortableTh from "../components/common/SortableTh";
+import W8benValidityNote from "../components/common/W8benValidityNote";
 import { tooltipStyle } from "../components/charts/chartStyles";
 import {
   W8BEN_PRE_TREATY_RATE,
@@ -389,6 +390,11 @@ export default function DividendsPage() {
               </span>{" "}
               for all USD dividends received on or after the activation date.
             </div>
+            <W8benValidityNote
+              portfolio={portfolio}
+              className="text-xs text-blue-400/80 mt-1"
+              emphasisClassName="text-blue-300"
+            />
           </div>
         </div>
       )}

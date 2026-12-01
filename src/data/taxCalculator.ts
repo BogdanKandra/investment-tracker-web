@@ -290,6 +290,52 @@ export function describeW8benDates(portfolio: PortfolioData): string {
   return `since ${parts.join(", ")}`;
 }
 
+/**
+ * A W-8BEN stays in effect until the last day of the third calendar year
+ * after the year it was signed: one signed in 2026 lasts until 31 Dec 2029.
+ * The app only has the date entered for it, so it takes that as the signing
+ * date.
+ */
+export function w8benValidUntil(signed: Date): Date {
+  return new Date(signed.getFullYear() + 3, 11, 31);
+}
+
+export interface W8benValidity {
+  /** The account it applies to, or "other accounts" for the default date. */
+  label: string;
+  validUntil: Date;
+  /** True once the last day of validity has passed. */
+  expired: boolean;
+}
+
+/** How long each W-8BEN on file stays in effect, in display order. */
+export function w8benValidity(
+  portfolio: PortfolioData,
+  today: Date = new Date()
+): W8benValidity[] {
+  const entry = (label: string, date: string): W8benValidity => {
+    const validUntil = w8benValidUntil(parseDate(date));
+    return {
+      label,
+      validUntil,
+      expired: today.getFullYear() > validUntil.getFullYear(),
+    };
+  };
+  const own = portfolio.accounts.filter((a) => a.w_8ben_activated_at);
+  const result = own.map((a) =>
+    entry(a.account_name, a.w_8ben_activated_at!)
+  );
+  if (portfolio.w_8ben_activated_at) {
+    result.push(
+      entry(
+        own.length ? "other accounts" : "all accounts",
+        portfolio.w_8ben_activated_at
+      )
+    );
+  }
+  return result;
+}
+
 export const DEFAULT_CASS_PROPORTION = 0.1;
 
 export interface SellPnL {

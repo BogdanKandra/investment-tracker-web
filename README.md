@@ -126,7 +126,10 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
   to its own dividends; accounts without one use the top-level date. A
   dividend counts as post-treaty when its company is in the USA (by
   `country`, ISIN or symbol, whatever the payment currency) and it was paid
-  on or after that date.
+  on or after that date. A W-8BEN stays in effect until 31 December of the
+  third year after the year it was signed (one signed in 2026 lasts until
+  31 Dec 2029). The Taxes and Dividends pages show when each form runs out,
+  taking the date entered as the signing date.
 - `country` (optional) is the country of the issuer, used to group dividends
   for tax. Without it the app guesses from `isin`, the symbol suffix
   (`.RO`, `.PA`, `.DE`, `.AS`) or the currency. The suffix is where the

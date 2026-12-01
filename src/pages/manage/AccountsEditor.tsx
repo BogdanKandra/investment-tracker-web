@@ -155,7 +155,9 @@ function AccountForm({
             className={inputClass}
           />
           <p className="text-xs text-muted mt-1">
-            Empty: use the portfolio-wide date
+            {v.w8ben
+              ? `In effect until 31 Dec ${Number(v.w8ben.slice(0, 4)) + 3} (end of the third year after signing)`
+              : "Empty: use the portfolio-wide date"}
           </p>
         </div>
         <div>

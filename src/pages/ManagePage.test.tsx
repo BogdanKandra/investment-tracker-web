@@ -253,6 +253,7 @@ describe("ManagePage", () => {
     fireEvent.change(f.getByLabelText("W-8BEN date"), {
       target: { value: "2026-01-02" },
     });
+    expect(f.getByText(/In effect until 31 Dec 2029/)).toBeVisible();
     await user.click(f.getByRole("button", { name: "Save changes" }));
     expect(saves[0]!.accounts[0]).toMatchObject({
       account_name: "usd_broker",
