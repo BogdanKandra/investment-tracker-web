@@ -1,0 +1,35 @@
+{
+  "2024": {
+    "rates": {
+      "USD": 4.5975,
+      "EUR": 4.9746,
+      "DKK": 0.6669
+    },
+    "days": 252,
+    "lastDate": "2024-12-31",
+    "complete": true,
+    "source": "https://curs.bnr.ro/files/xml/years/nbrfxrates2024.xml"
+  },
+  "2025": {
+    "rates": {
+      "USD": 4.4645,
+      "EUR": 5.0431,
+      "DKK": 0.6757
+    },
+    "days": 248,
+    "lastDate": "2025-12-31",
+    "complete": true,
+    "source": "https://curs.bnr.ro/files/xml/years/nbrfxrates2025.xml"
+  },
+  "2026": {
+    "rates": {
+      "USD": 4.5249,
+      "EUR": 5.2103,
+      "DKK": 0.6972
+    },
+    "days": 229,
+    "lastDate": "2026-11-27",
+    "complete": false,
+    "source": "https://curs.bnr.ro/files/xml/years/nbrfxrates2026.xml"
+  }
+}

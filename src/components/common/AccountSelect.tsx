@@ -1,10 +1,11 @@
-import { usePortfolio } from "../../context/PortfolioContext";
+import { usePortfolio } from "../../context/usePortfolio";
 
 export default function AccountSelect() {
   const { portfolio, selectedAccount, setSelectedAccount } = usePortfolio();
 
   return (
     <select
+      aria-label="Account"
       value={selectedAccount ?? "__all__"}
       onChange={(e) =>
         setSelectedAccount(

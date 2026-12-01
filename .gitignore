@@ -4,3 +4,7 @@ dist/
 node_modules/
 *.local
 .env
+*.tsbuildinfo
+coverage/
+data/backups/
+data/*.tmp

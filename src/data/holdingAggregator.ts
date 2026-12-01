@@ -1,14 +1,20 @@
-import type { Account, Holding, Transaction } from "../types";
-import { computeFifo } from "./fifoCalculator";
+import {
+  isSecurityTransaction,
+  type Account,
+  type Holding,
+  type SecurityTransaction,
+} from "../types";
+import { computeCostBasis } from "./costBasis";
 
 /**
- * Group transactions by symbol within an account and compute FIFO holdings.
+ * Group transactions by symbol within an account and compute holdings at
+ * average cost.
  */
 function aggregateAccount(account: Account): Holding[] {
-  const bySymbol = new Map<string, Transaction[]>();
+  const bySymbol = new Map<string, SecurityTransaction[]>();
 
   for (const tx of account.transactions) {
-    if (!tx.symbol) continue;
+    if (!isSecurityTransaction(tx)) continue;
     const existing = bySymbol.get(tx.symbol) ?? [];
     existing.push(tx);
     bySymbol.set(tx.symbol, existing);
@@ -17,7 +23,7 @@ function aggregateAccount(account: Account): Holding[] {
   const holdings: Holding[] = [];
 
   for (const [symbol, txs] of bySymbol) {
-    const fifo = computeFifo(txs);
+    const basis = computeCostBasis(txs);
     const firstName = txs.find((t) => t.type === "Buy")?.name ?? txs[0]?.name ?? symbol;
     const currency = txs[0]?.currency ?? account.currency;
 
@@ -26,14 +32,14 @@ function aggregateAccount(account: Account): Holding[] {
       name: firstName,
       currency,
       accountName: account.account_name,
-      totalShares: fifo.totalShares,
-      averageCost: fifo.averageCost,
-      totalInvested: fifo.totalCost,
-      totalFees: fifo.totalFees,
-      lots: fifo.remainingLots,
+      totalShares: basis.totalShares,
+      averageCost: basis.averageCost,
+      totalInvested: basis.totalCost,
+      totalCommission: basis.totalCommission,
+      totalTaxWithheld: basis.totalTaxWithheld,
       transactions: txs,
-      isClosed: fifo.totalShares < 1e-9,
-      realizedPnL: fifo.realizedPnL,
+      isClosed: basis.totalShares < 1e-9,
+      realizedPnL: basis.realizedPnL,
     });
   }
 
@@ -81,10 +87,13 @@ function mergeHoldingsAcrossAccounts(holdings: Holding[]): Holding[] {
 
     const totalShares = group.reduce((s, h) => s + h.totalShares, 0);
     const totalInvested = group.reduce((s, h) => s + h.totalInvested, 0);
-    const totalFees = group.reduce((s, h) => s + h.totalFees, 0);
+    const totalCommission = group.reduce((s, h) => s + h.totalCommission, 0);
+    const totalTaxWithheld = group.reduce(
+      (s, h) => s + h.totalTaxWithheld,
+      0
+    );
     const realizedPnL = group.reduce((s, h) => s + h.realizedPnL, 0);
     const allTxs = group.flatMap((h) => h.transactions);
-    const allLots = group.flatMap((h) => h.lots);
     const isClosed = totalShares < 1e-9;
 
     merged.push({
@@ -95,8 +104,8 @@ function mergeHoldingsAcrossAccounts(holdings: Holding[]): Holding[] {
       totalShares,
       averageCost: totalShares > 0 ? totalInvested / totalShares : 0,
       totalInvested,
-      totalFees,
-      lots: allLots,
+      totalCommission,
+      totalTaxWithheld,
       transactions: allTxs,
       isClosed,
       realizedPnL,

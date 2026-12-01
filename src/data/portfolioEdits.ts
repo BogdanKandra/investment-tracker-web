@@ -1,0 +1,196 @@
+import type { RawAccount, RawPortfolio, RawTransaction } from "./rawPortfolio";
+import type { PortfolioData } from "../types";
+import { parseDate } from "../utils/dates";
+import { validatePortfolio } from "./validatePortfolio";
+
+/**
+ * Edits on the raw portfolio file. Each function returns a new portfolio and
+ * leaves its input untouched. A transaction is identified by its account and
+ * its position in that account's list, which is the order of the file.
+ */
+
+export interface TransactionRef {
+  account: string;
+  index: number;
+}
+
+export class PortfolioEditError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PortfolioEditError";
+  }
+}
+
+function findAccount(p: RawPortfolio, name: string): number {
+  const i = p.accounts.findIndex((a) => a.account_name === name);
+  if (i < 0) throw new PortfolioEditError(`No account named "${name}".`);
+  return i;
+}
+
+function withAccount(
+  p: RawPortfolio,
+  index: number,
+  account: RawAccount
+): RawPortfolio {
+  const accounts = [...p.accounts];
+  accounts[index] = account;
+  return { ...p, accounts };
+}
+
+/**
+ * Inserts a transaction keeping the list in date order: after every
+ * transaction on or before its date, so same-day entries keep their order.
+ */
+function insertByDate(
+  list: readonly RawTransaction[],
+  tx: RawTransaction
+): RawTransaction[] {
+  const t = parseDate(tx.date).getTime();
+  let at = list.length;
+  while (at > 0 && parseDate(list[at - 1]!.date).getTime() > t) at--;
+  return [...list.slice(0, at), tx, ...list.slice(at)];
+}
+
+export function addTransaction(
+  p: RawPortfolio,
+  accountName: string,
+  tx: RawTransaction
+): RawPortfolio {
+  const i = findAccount(p, accountName);
+  const account = p.accounts[i]!;
+  return withAccount(p, i, {
+    ...account,
+    transactions: insertByDate(account.transactions, tx),
+  });
+}
+
+export function deleteTransaction(
+  p: RawPortfolio,
+  ref: TransactionRef
+): RawPortfolio {
+  const i = findAccount(p, ref.account);
+  const account = p.accounts[i]!;
+  if (!account.transactions[ref.index]) {
+    throw new PortfolioEditError(
+      `No transaction #${ref.index + 1} in "${ref.account}".`
+    );
+  }
+  return withAccount(p, i, {
+    ...account,
+    transactions: account.transactions.filter((_, j) => j !== ref.index),
+  });
+}
+
+/**
+ * Replaces a transaction, possibly moving it to another account. It is
+ * re-inserted by date, so changing the date moves it within the list.
+ */
+export function updateTransaction(
+  p: RawPortfolio,
+  ref: TransactionRef,
+  toAccount: string,
+  tx: RawTransaction
+): RawPortfolio {
+  findAccount(p, toAccount); // fail before removing anything
+  return addTransaction(deleteTransaction(p, ref), toAccount, tx);
+}
+
+export interface AccountSettings {
+  account_name: string;
+  cash: number;
+  currency: RawAccount["currency"];
+  /** DD-MM-YYYY, or undefined to use the portfolio-wide date. */
+  w_8ben_activated_at?: string;
+  /** DD-MM-YYYY dates of later forms; empty or undefined for none. */
+  w_8ben_renewed_at?: string[];
+  /** "tax" is the default and is not written to the file. */
+  dividend_fee?: "tax" | "commission";
+}
+
+/** Copies settings onto an account, dropping optional keys left empty. */
+function applySettings(account: RawAccount, s: AccountSettings): RawAccount {
+  const next: RawAccount = {
+    ...account,
+    account_name: s.account_name,
+    cash: s.cash,
+    currency: s.currency,
+  };
+  if (s.w_8ben_activated_at) next.w_8ben_activated_at = s.w_8ben_activated_at;
+  else delete next.w_8ben_activated_at;
+  if (s.w_8ben_activated_at && s.w_8ben_renewed_at?.length) {
+    next.w_8ben_renewed_at = s.w_8ben_renewed_at;
+  } else delete next.w_8ben_renewed_at;
+  if (s.dividend_fee === "commission") next.dividend_fee = "commission";
+  else delete next.dividend_fee;
+  return next;
+}
+
+function assertNameFree(p: RawPortfolio, name: string, except?: number) {
+  if (!name.trim()) throw new PortfolioEditError("Account name is required.");
+  const clash = p.accounts.findIndex(
+    (a, i) => i !== except && a.account_name === name
+  );
+  if (clash >= 0) {
+    throw new PortfolioEditError(`An account named "${name}" already exists.`);
+  }
+}
+
+export function addAccount(p: RawPortfolio, s: AccountSettings): RawPortfolio {
+  assertNameFree(p, s.account_name);
+  // Key order as in the file: name, cash, currency, settings, transactions.
+  const account = applySettings(
+    {
+      account_name: s.account_name,
+      cash: s.cash,
+      currency: s.currency,
+      transactions: [],
+    },
+    s
+  );
+  const { transactions, ...head } = account;
+  return { ...p, accounts: [...p.accounts, { ...head, transactions }] };
+}
+
+/** Updates an account's settings; renaming keeps its transactions. */
+export function updateAccount(
+  p: RawPortfolio,
+  name: string,
+  s: AccountSettings
+): RawPortfolio {
+  const i = findAccount(p, name);
+  assertNameFree(p, s.account_name, i);
+  const { transactions, ...head } = applySettings(p.accounts[i]!, s);
+  return withAccount(p, i, { ...head, transactions });
+}
+
+/** Removes an account, but only if it has no transactions. */
+export function deleteAccount(p: RawPortfolio, name: string): RawPortfolio {
+  const i = findAccount(p, name);
+  if (p.accounts[i]!.transactions.length > 0) {
+    throw new PortfolioEditError(
+      `"${name}" still has transactions; delete or move them first.`
+    );
+  }
+  return { ...p, accounts: p.accounts.filter((_, j) => j !== i) };
+}
+
+/**
+ * Applies an edit, stamps `updated_at` with today's date and validates the
+ * result. Throws PortfolioEditError or PortfolioValidationError (nothing is
+ * saved in that case).
+ */
+export function applyEdit(
+  raw: RawPortfolio,
+  edit: (p: RawPortfolio) => RawPortfolio,
+  now = new Date()
+): { raw: RawPortfolio; portfolio: PortfolioData } {
+  const next = { ...edit(raw), updated_at: todayDdMmYyyy(now) };
+  return { raw: next, portfolio: validatePortfolio(next) };
+}
+
+/** Today as DD-MM-YYYY (the file's date format). */
+export function todayDdMmYyyy(now = new Date()): string {
+  const dd = String(now.getDate()).padStart(2, "0");
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  return `${dd}-${mm}-${now.getFullYear()}`;
+}

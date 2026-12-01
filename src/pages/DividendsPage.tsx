@@ -8,20 +8,29 @@ import {
   Tooltip,
   ResponsiveContainer,
   CartesianGrid,
-  LineChart,
-  Line,
   Legend,
 } from "recharts";
-import { usePortfolio } from "../context/PortfolioContext";
+import { usePortfolio } from "../context/usePortfolio";
 import StatsCard from "../components/common/StatsCard";
 import AccountSelect from "../components/common/AccountSelect";
 import CurrencySelect from "../components/common/CurrencySelect";
 import { formatCurrency, convertCurrency } from "../utils/currency";
 import { parseDate, formatDateStr } from "../utils/dates";
-import type { Transaction, CurrencySymbol } from "../types";
-
-const W8BEN_PRE_TREATY_RATE = 0.3;
-const W8BEN_POST_TREATY_RATE = 0.1;
+import { dividendNet, type DividendTransaction } from "../types";
+import SortableTh from "../components/common/SortableTh";
+import W8benValidityNote from "../components/common/W8benValidityNote";
+import { tooltipStyle } from "../components/charts/chartStyles";
+import {
+  W8BEN_PRE_TREATY_RATE,
+  W8BEN_POST_TREATY_RATE,
+  describeW8benDates,
+  getCountryFromSymbol,
+  hasW8ben,
+  w8benAllExpired,
+  isPostTreaty,
+  w8benPeriodsFor,
+  type W8benPeriod,
+} from "../data/taxCalculator";
 
 interface DividendBySymbol {
   symbol: string;
@@ -49,49 +58,41 @@ interface YearlyDividend {
 export default function DividendsPage() {
   const {
     portfolio,
-    selectedAccount,
+    filteredAccounts,
     currentHoldings,
     displayCurrency,
     rates,
   } = usePortfolio();
 
-  const filteredAccounts = useMemo(
-    () =>
-      selectedAccount
-        ? portfolio.accounts.filter((a) => a.account_name === selectedAccount)
-        : portfolio.accounts,
-    [portfolio.accounts, selectedAccount]
-  );
-
-  const w8benDate = useMemo(() => {
-    if (!portfolio.w_8ben_activated_at) return null;
-    return parseDate(portfolio.w_8ben_activated_at);
-  }, [portfolio.w_8ben_activated_at]);
+  const anyW8ben = hasW8ben(portfolio);
 
   const dividendTxs = useMemo(() => {
-    const txs: (Transaction & { account: string })[] = [];
+    const txs: (DividendTransaction & {
+      account: string;
+      w8benPeriods: W8benPeriod[];
+    })[] = [];
     for (const acct of filteredAccounts) {
+      const w8benPeriods = w8benPeriodsFor(acct, portfolio);
       for (const tx of acct.transactions) {
         if (tx.type === "Dividend") {
-          txs.push({ ...tx, account: acct.account_name });
+          txs.push({ ...tx, account: acct.account_name, w8benPeriods });
         }
       }
     }
     return txs;
-  }, [filteredAccounts]);
-
-  const isPostTreaty = (tx: Transaction): boolean => {
-    if (!w8benDate) return false;
-    if (tx.currency !== "$") return false;
-    return parseDate(tx.date) >= w8benDate;
-  };
+  }, [filteredAccounts, portfolio]);
 
   const totalGross = useMemo(
     () =>
       dividendTxs.reduce(
         (s, t) =>
           s +
-          convertCurrency(t.shares! * t.price!, t.currency, displayCurrency, rates),
+          convertCurrency(
+            t.shares * t.price,
+            t.currency,
+            displayCurrency,
+            rates
+          ),
         0
       ),
     [dividendTxs, displayCurrency, rates]
@@ -100,27 +101,46 @@ export default function DividendsPage() {
   const totalFees = useMemo(
     () =>
       dividendTxs.reduce(
-        (s, t) => s + convertCurrency(t.fee, t.currency, displayCurrency, rates),
+        (s, t) =>
+          s +
+          convertCurrency(t.taxWithheld, t.currency, displayCurrency, rates),
         0
       ),
     [dividendTxs, displayCurrency, rates]
   );
 
-  const totalNet = totalGross - totalFees;
+  // Broker charges on dividend payments (accounts with dividend_fee "commission").
+  const totalCommission = useMemo(
+    () =>
+      dividendTxs.reduce(
+        (s, t) =>
+          s + convertCurrency(t.commission, t.currency, displayCurrency, rates),
+        0
+      ),
+    [dividendTxs, displayCurrency, rates]
+  );
+
+  const totalNet = totalGross - totalFees - totalCommission;
   const effectiveTaxRate = totalGross > 0 ? totalFees / totalGross : 0;
 
   const totalInvested = useMemo(() => {
     let total = 0;
     for (const h of currentHoldings) {
-      total += convertCurrency(h.totalInvested, h.currency, displayCurrency, rates);
+      total += convertCurrency(
+        h.totalInvested,
+        h.currency,
+        displayCurrency,
+        rates
+      );
     }
     return total;
   }, [currentHoldings, displayCurrency, rates]);
 
-  const portfolioDividendYield = totalInvested > 0 ? (totalNet / totalInvested) * 100 : 0;
+  const portfolioDividendYield =
+    totalInvested > 0 ? (totalNet / totalInvested) * 100 : 0;
 
   const treatyStats = useMemo(() => {
-    if (!w8benDate) return null;
+    if (!anyW8ben) return null;
 
     let preTreatyGross = 0;
     let preTreatyFee = 0;
@@ -129,10 +149,26 @@ export default function DividendsPage() {
     let postTreatyCount = 0;
 
     for (const tx of dividendTxs) {
-      if (tx.currency !== "$") continue;
-      const gross = convertCurrency(tx.shares! * tx.price!, tx.currency, displayCurrency, rates);
-      const fee = convertCurrency(tx.fee, tx.currency, displayCurrency, rates);
-      if (isPostTreaty(tx)) {
+      const country = getCountryFromSymbol(
+        tx.symbol,
+        tx.currency,
+        tx.isin,
+        tx.country
+      );
+      if (country !== "USA") continue;
+      const gross = convertCurrency(
+        tx.shares * tx.price,
+        tx.currency,
+        displayCurrency,
+        rates
+      );
+      const fee = convertCurrency(
+        tx.taxWithheld,
+        tx.currency,
+        displayCurrency,
+        rates
+      );
+      if (isPostTreaty(tx, tx.w8benPeriods)) {
         postTreatyGross += gross;
         postTreatyFee += fee;
         postTreatyCount += 1;
@@ -149,19 +185,26 @@ export default function DividendsPage() {
     return {
       preTreatyGross,
       preTreatyFee,
-      preTreatyEffectiveRate: preTreatyGross > 0 ? preTreatyFee / preTreatyGross : null,
+      preTreatyEffectiveRate:
+        preTreatyGross > 0 ? preTreatyFee / preTreatyGross : null,
       postTreatyGross,
       postTreatyFee,
-      postTreatyEffectiveRate: postTreatyGross > 0 ? postTreatyFee / postTreatyGross : null,
+      postTreatyEffectiveRate:
+        postTreatyGross > 0 ? postTreatyFee / postTreatyGross : null,
       postTreatyCount,
       taxSaved,
     };
-  }, [w8benDate, dividendTxs, displayCurrency, rates]);
+  }, [anyW8ben, dividendTxs, displayCurrency, rates]);
 
   const investedBySymbol = useMemo(() => {
     const map = new Map<string, number>();
     for (const h of currentHoldings) {
-      const inv = convertCurrency(h.totalInvested, h.currency, displayCurrency, rates);
+      const inv = convertCurrency(
+        h.totalInvested,
+        h.currency,
+        displayCurrency,
+        rates
+      );
       map.set(h.symbol, (map.get(h.symbol) ?? 0) + inv);
     }
     return map;
@@ -170,24 +213,40 @@ export default function DividendsPage() {
   const bySymbol = useMemo<DividendBySymbol[]>(() => {
     const map = new Map<string, DividendBySymbol>();
     for (const tx of dividendTxs) {
-      const existing = map.get(tx.symbol!);
-      const gross = convertCurrency(tx.shares! * tx.price!, tx.currency, displayCurrency, rates);
-      const fee = convertCurrency(tx.fee, tx.currency, displayCurrency, rates);
+      const existing = map.get(tx.symbol);
+      const gross = convertCurrency(
+        tx.shares * tx.price,
+        tx.currency,
+        displayCurrency,
+        rates
+      );
+      const fee = convertCurrency(
+        tx.taxWithheld,
+        tx.currency,
+        displayCurrency,
+        rates
+      );
+      const net = convertCurrency(
+        dividendNet(tx),
+        tx.currency,
+        displayCurrency,
+        rates
+      );
       if (existing) {
         existing.grossAmount += gross;
         existing.fees += fee;
-        existing.netAmount += gross - fee;
+        existing.netAmount += net;
         existing.count += 1;
         if (parseDate(tx.date) > parseDate(existing.lastPayment)) {
           existing.lastPayment = tx.date;
         }
       } else {
-        map.set(tx.symbol!, {
-          symbol: tx.symbol!,
-          name: tx.name!,
+        map.set(tx.symbol, {
+          symbol: tx.symbol,
+          name: tx.name,
           grossAmount: gross,
           fees: fee,
-          netAmount: gross - fee,
+          netAmount: net,
           count: 1,
           lastPayment: tx.date,
           yieldOnCost: null,
@@ -203,16 +262,31 @@ export default function DividendsPage() {
     return Array.from(map.values()).sort((a, b) => b.netAmount - a.netAmount);
   }, [dividendTxs, displayCurrency, rates, investedBySymbol]);
 
-  type DivHoldingSortKey = "symbol" | "net" | "tax" | "yieldOnCost" | "payments" | "lastPayment";
-  const divHoldingComparators = useMemo(() => ({
-    symbol: (a: DividendBySymbol, b: DividendBySymbol) => a.symbol.localeCompare(b.symbol),
-    net: (a: DividendBySymbol, b: DividendBySymbol) => a.netAmount - b.netAmount,
-    tax: (a: DividendBySymbol, b: DividendBySymbol) => a.fees - b.fees,
-    yieldOnCost: (a: DividendBySymbol, b: DividendBySymbol) => (a.yieldOnCost ?? 0) - (b.yieldOnCost ?? 0),
-    payments: (a: DividendBySymbol, b: DividendBySymbol) => a.count - b.count,
-    lastPayment: (a: DividendBySymbol, b: DividendBySymbol) => parseDate(a.lastPayment).getTime() - parseDate(b.lastPayment).getTime(),
-  }), []);
-  const divHoldingSort = useTableSort(bySymbol, divHoldingComparators as Record<DivHoldingSortKey, (a: DividendBySymbol, b: DividendBySymbol) => number>, "net" as DivHoldingSortKey);
+  type DivHoldingSortKey =
+    "symbol" | "net" | "tax" | "yieldOnCost" | "payments" | "lastPayment";
+  const divHoldingComparators = useMemo(
+    () => ({
+      symbol: (a: DividendBySymbol, b: DividendBySymbol) =>
+        a.symbol.localeCompare(b.symbol),
+      net: (a: DividendBySymbol, b: DividendBySymbol) =>
+        a.netAmount - b.netAmount,
+      tax: (a: DividendBySymbol, b: DividendBySymbol) => a.fees - b.fees,
+      yieldOnCost: (a: DividendBySymbol, b: DividendBySymbol) =>
+        (a.yieldOnCost ?? 0) - (b.yieldOnCost ?? 0),
+      payments: (a: DividendBySymbol, b: DividendBySymbol) => a.count - b.count,
+      lastPayment: (a: DividendBySymbol, b: DividendBySymbol) =>
+        parseDate(a.lastPayment).getTime() - parseDate(b.lastPayment).getTime(),
+    }),
+    []
+  );
+  const divHoldingSort = useTableSort(
+    bySymbol,
+    divHoldingComparators as Record<
+      DivHoldingSortKey,
+      (a: DividendBySymbol, b: DividendBySymbol) => number
+    >,
+    "net" as DivHoldingSortKey
+  );
 
   const monthly = useMemo<MonthlyDividend[]>(() => {
     const map = new Map<string, number>();
@@ -220,7 +294,7 @@ export default function DividendsPage() {
       const date = parseDate(tx.date);
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
       const net = convertCurrency(
-        tx.shares! * tx.price! - tx.fee,
+        dividendNet(tx),
         tx.currency,
         displayCurrency,
         rates
@@ -237,14 +311,25 @@ export default function DividendsPage() {
     for (const tx of dividendTxs) {
       const year = parseDate(tx.date).getFullYear();
       const entry = map.get(year) ?? { gross: 0, net: 0 };
-      entry.gross += convertCurrency(tx.shares! * tx.price!, tx.currency, displayCurrency, rates);
-      entry.net += convertCurrency(tx.shares! * tx.price! - tx.fee, tx.currency, displayCurrency, rates);
+      entry.gross += convertCurrency(
+        tx.shares * tx.price,
+        tx.currency,
+        displayCurrency,
+        rates
+      );
+      entry.net += convertCurrency(
+        dividendNet(tx),
+        tx.currency,
+        displayCurrency,
+        rates
+      );
       map.set(year, entry);
     }
     const sorted = Array.from(map.entries()).sort(([a], [b]) => a - b);
     return sorted.map(([year, d], i) => {
       const prevNet = i > 0 ? sorted[i - 1]![1].net : null;
-      const yoyGrowth = prevNet && prevNet > 0 ? ((d.net - prevNet) / prevNet) * 100 : null;
+      const yoyGrowth =
+        prevNet && prevNet > 0 ? ((d.net - prevNet) / prevNet) * 100 : null;
       return {
         year: String(year),
         gross: +d.gross.toFixed(2),
@@ -270,15 +355,6 @@ export default function DividendsPage() {
       .slice(0, 15);
   }, [dividendTxs]);
 
-  const tooltipStyle = {
-    contentStyle: {
-      backgroundColor: "#1f2937",
-      border: "1px solid rgba(255,255,255,0.1)",
-      borderRadius: "8px",
-      color: "#f1f5f9",
-    },
-  };
-
   const fmtPct = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 
   return (
@@ -292,17 +368,19 @@ export default function DividendsPage() {
       </div>
 
       {/* W-8BEN Status Banner */}
-      {portfolio.w_8ben_activated_at && (
+      {anyW8ben && (
         <div className="mb-6 bg-blue-500/10 border border-blue-500/30 rounded-xl p-4 flex items-start gap-3">
-          <div className="mt-0.5 text-blue-400 text-lg leading-none">&#9873;</div>
+          <div className="mt-0.5 text-blue-400 text-lg leading-none">
+            &#9873;
+          </div>
           <div>
             <div className="text-sm font-semibold text-blue-300 mb-0.5">
-              W-8BEN Treaty Active
+              W-8BEN Treaty {w8benAllExpired(portfolio) ? "Expired" : "Active"}
             </div>
             <div className="text-xs text-blue-400/80">
-              Activated on{" "}
+              Activated{" "}
               <span className="font-medium text-blue-300">
-                {formatDateStr(portfolio.w_8ben_activated_at)}
+                {describeW8benDates(portfolio)}
               </span>
               . US dividend withholding reduced from{" "}
               <span className="font-medium text-blue-300">
@@ -312,8 +390,13 @@ export default function DividendsPage() {
               <span className="font-medium text-blue-300">
                 {fmtPct(W8BEN_POST_TREATY_RATE)}
               </span>{" "}
-              for all USD dividends received on or after the activation date.
+              for US dividends paid while a form is in effect.
             </div>
+            <W8benValidityNote
+              portfolio={portfolio}
+              className="text-xs text-blue-400/80 mt-1"
+              emphasisClassName="text-blue-300"
+            />
           </div>
         </div>
       )}
@@ -363,7 +446,10 @@ export default function DividendsPage() {
                 <div className="flex justify-between">
                   <span className="text-muted">Gross</span>
                   <span className="text-white">
-                    {formatCurrency(treatyStats.preTreatyGross, displayCurrency)}
+                    {formatCurrency(
+                      treatyStats.preTreatyGross,
+                      displayCurrency
+                    )}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -394,13 +480,17 @@ export default function DividendsPage() {
 
             <div className="bg-card rounded-xl p-4 border border-blue-500/20">
               <div className="text-xs text-blue-400 uppercase tracking-wide mb-3">
-                Post-Treaty (10% rate) &middot; {treatyStats.postTreatyCount} payments
+                Post-Treaty (10% rate) &middot; {treatyStats.postTreatyCount}{" "}
+                payments
               </div>
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted">Gross</span>
                   <span className="text-white">
-                    {formatCurrency(treatyStats.postTreatyGross, displayCurrency)}
+                    {formatCurrency(
+                      treatyStats.postTreatyGross,
+                      displayCurrency
+                    )}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -442,8 +532,13 @@ export default function DividendsPage() {
                 </div>
                 {treatyStats.postTreatyGross > 0 && (
                   <div className="text-xs text-muted mt-1">
-                    {fmtPct(W8BEN_PRE_TREATY_RATE)} &rarr; {fmtPct(W8BEN_POST_TREATY_RATE)} on{" "}
-                    {formatCurrency(treatyStats.postTreatyGross, displayCurrency)} gross
+                    {fmtPct(W8BEN_PRE_TREATY_RATE)} &rarr;{" "}
+                    {fmtPct(W8BEN_POST_TREATY_RATE)} on{" "}
+                    {formatCurrency(
+                      treatyStats.postTreatyGross,
+                      displayCurrency
+                    )}{" "}
+                    gross
                   </div>
                 )}
                 {treatyStats.postTreatyCount === 0 && (
@@ -468,7 +563,10 @@ export default function DividendsPage() {
             <div>
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={yearly}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(255,255,255,0.05)"
+                  />
                   <XAxis
                     dataKey="year"
                     tick={{ fill: "#9ca3af", fontSize: 11 }}
@@ -480,8 +578,18 @@ export default function DividendsPage() {
                   />
                   <Tooltip {...tooltipStyle} />
                   <Legend wrapperStyle={{ color: "#9ca3af", fontSize: 12 }} />
-                  <Bar dataKey="gross" name="Gross" fill="#60a5fa" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="net" name="Net" fill="#10b981" radius={[4, 4, 0, 0]} />
+                  <Bar
+                    dataKey="gross"
+                    name="Gross"
+                    fill="#60a5fa"
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="net"
+                    name="Net"
+                    fill="#10b981"
+                    radius={[4, 4, 0, 0]}
+                  />
                 </BarChart>
               </ResponsiveContainer>
               {yearly.length > 1 && (
@@ -505,7 +613,9 @@ export default function DividendsPage() {
               )}
             </div>
           ) : (
-            <div className="text-muted text-sm text-center py-10">No dividend data yet</div>
+            <div className="text-muted text-sm text-center py-10">
+              No dividend data yet
+            </div>
           )}
         </div>
 
@@ -517,7 +627,10 @@ export default function DividendsPage() {
           {monthly.length > 0 ? (
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={monthly}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="rgba(255,255,255,0.05)"
+                />
                 <XAxis
                   dataKey="month"
                   tick={{ fill: "#9ca3af", fontSize: 11 }}
@@ -528,11 +641,18 @@ export default function DividendsPage() {
                   stroke="rgba(255,255,255,0.1)"
                 />
                 <Tooltip {...tooltipStyle} />
-                <Bar dataKey="amount" name="Net Income" fill="#10b981" radius={[4, 4, 0, 0]} />
+                <Bar
+                  dataKey="amount"
+                  name="Net Income"
+                  fill="#10b981"
+                  radius={[4, 4, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           ) : (
-            <div className="text-muted text-sm text-center py-10">No dividend data yet</div>
+            <div className="text-muted text-sm text-center py-10">
+              No dividend data yet
+            </div>
           )}
         </div>
       </div>
@@ -545,7 +665,10 @@ export default function DividendsPage() {
         {bySymbol.length > 0 ? (
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={bySymbol} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="rgba(255,255,255,0.05)"
+              />
               <XAxis
                 type="number"
                 tick={{ fill: "#9ca3af", fontSize: 11 }}
@@ -560,12 +683,24 @@ export default function DividendsPage() {
               />
               <Tooltip {...tooltipStyle} />
               <Legend wrapperStyle={{ color: "#9ca3af", fontSize: 12 }} />
-              <Bar dataKey="grossAmount" name="Gross" fill="#60a5fa" radius={[0, 4, 4, 0]} />
-              <Bar dataKey="netAmount" name="Net" fill="#10b981" radius={[0, 4, 4, 0]} />
+              <Bar
+                dataKey="grossAmount"
+                name="Gross"
+                fill="#60a5fa"
+                radius={[0, 4, 4, 0]}
+              />
+              <Bar
+                dataKey="netAmount"
+                name="Net"
+                fill="#10b981"
+                radius={[0, 4, 4, 0]}
+              />
             </BarChart>
           </ResponsiveContainer>
         ) : (
-          <div className="text-muted text-sm text-center py-10">No dividend data yet</div>
+          <div className="text-muted text-sm text-center py-10">
+            No dividend data yet
+          </div>
         )}
       </div>
 
@@ -581,37 +716,71 @@ export default function DividendsPage() {
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-white/10">
-                <th className="py-2 px-3 text-xs text-muted uppercase tracking-wide cursor-pointer hover:text-white select-none" onClick={() => divHoldingSort.handleSort("symbol")}>
-                  Symbol{divHoldingSort.arrow("symbol")}
+                <SortableTh
+                  sort={divHoldingSort}
+                  sortKey="symbol"
+                  className="py-2 px-3 text-xs text-muted uppercase tracking-wide"
+                >
+                  Symbol
+                </SortableTh>
+                <th className="py-2 px-3 text-xs text-muted uppercase tracking-wide">
+                  Name
                 </th>
-                <th className="py-2 px-3 text-xs text-muted uppercase tracking-wide">Name</th>
-                <th className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right cursor-pointer hover:text-white select-none" onClick={() => divHoldingSort.handleSort("net")}>
-                  Net{divHoldingSort.arrow("net")}
-                </th>
-                <th className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right cursor-pointer hover:text-white select-none" onClick={() => divHoldingSort.handleSort("tax")}>
-                  Tax{divHoldingSort.arrow("tax")}
-                </th>
+                <SortableTh
+                  sort={divHoldingSort}
+                  sortKey="net"
+                  className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right"
+                >
+                  Net
+                </SortableTh>
+                <SortableTh
+                  sort={divHoldingSort}
+                  sortKey="tax"
+                  className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right"
+                >
+                  Tax
+                </SortableTh>
                 <th className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right">
                   Eff. Rate
                 </th>
-                <th className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right cursor-pointer hover:text-white select-none" onClick={() => divHoldingSort.handleSort("yieldOnCost")}>
-                  Yield on Cost{divHoldingSort.arrow("yieldOnCost")}
-                </th>
-                <th className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right cursor-pointer hover:text-white select-none" onClick={() => divHoldingSort.handleSort("payments")}>
-                  Payments{divHoldingSort.arrow("payments")}
-                </th>
-                <th className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right cursor-pointer hover:text-white select-none" onClick={() => divHoldingSort.handleSort("lastPayment")}>
-                  Last Payment{divHoldingSort.arrow("lastPayment")}
-                </th>
+                <SortableTh
+                  sort={divHoldingSort}
+                  sortKey="yieldOnCost"
+                  className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right"
+                >
+                  Yield on Cost
+                </SortableTh>
+                <SortableTh
+                  sort={divHoldingSort}
+                  sortKey="payments"
+                  className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right"
+                >
+                  Payments
+                </SortableTh>
+                <SortableTh
+                  sort={divHoldingSort}
+                  sortKey="lastPayment"
+                  className="py-2 px-3 text-xs text-muted uppercase tracking-wide text-right"
+                >
+                  Last Payment
+                </SortableTh>
               </tr>
             </thead>
             <tbody>
               {divHoldingSort.sorted.map((d) => {
-                const effectiveRate = d.grossAmount > 0 ? d.fees / d.grossAmount : 0;
+                const effectiveRate =
+                  d.grossAmount > 0 ? d.fees / d.grossAmount : 0;
                 return (
-                  <tr key={d.symbol} className="border-b border-white/5 hover:bg-white/5">
-                    <td className="py-2.5 px-3 text-sm font-medium text-white">{d.symbol}</td>
-                    <td className="py-2.5 px-3 text-sm text-muted truncate max-w-[120px]">{d.name}</td>
+                  <tr
+                    key={d.symbol}
+                    className="border-b border-white/5 hover:bg-white/5"
+                  >
+                    <td className="py-2.5 px-3 text-sm font-medium text-white">
+                      {d.symbol}
+                    </td>
+                    <td className="py-2.5 px-3 text-sm text-muted truncate max-w-[120px]">
+                      {d.name}
+                    </td>
                     <td className="py-2.5 px-3 text-sm text-right text-gain">
                       {formatCurrency(d.netAmount, displayCurrency)}
                     </td>
@@ -627,10 +796,12 @@ export default function DividendsPage() {
                           {d.yieldOnCost.toFixed(2)}%
                         </span>
                       ) : (
-                        <span className="text-muted">\u2014</span>
+                        <span className="text-muted">—</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-sm text-right text-muted">{d.count}</td>
+                    <td className="py-2.5 px-3 text-sm text-right text-muted">
+                      {d.count}
+                    </td>
                     <td className="py-2.5 px-3 text-sm text-right text-muted whitespace-nowrap">
                       {formatDateStr(d.lastPayment)}
                     </td>
@@ -640,7 +811,9 @@ export default function DividendsPage() {
             </tbody>
           </table>
           {bySymbol.length === 0 && (
-            <div className="text-center text-muted py-8 text-sm">No dividends received yet</div>
+            <div className="text-center text-muted py-8 text-sm">
+              No dividends received yet
+            </div>
           )}
         </div>
 
@@ -655,7 +828,7 @@ export default function DividendsPage() {
             {recentPayments.length > 0 ? (
               recentPayments.map((tx, i) => {
                 const net = convertCurrency(
-                  tx.shares! * tx.price! - tx.fee,
+                  dividendNet(tx),
                   tx.currency,
                   displayCurrency,
                   rates

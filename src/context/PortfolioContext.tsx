@@ -1,49 +1,29 @@
 import {
-  createContext,
-  useContext,
   useState,
   useEffect,
   useMemo,
+  useCallback,
   type ReactNode,
 } from "react";
 import type {
   PortfolioData,
   CurrencySymbol,
   ExchangeRates,
-  Holding,
+  RatesStatus,
 } from "../types";
-import { loadPortfolio } from "../data/portfolioLoader";
-import { getCurrentHoldings, getFormerHoldings } from "../data/holdingAggregator";
-import { fetchExchangeRates } from "../api/exchangeRates";
+import { loadPortfolio, type EditablePortfolio } from "../data/portfolioLoader";
+import { applyEdit } from "../data/portfolioEdits";
+import type { RawPortfolio } from "../data/rawPortfolio";
+import { savePortfolioFile } from "../api/portfolioFile";
+import {
+  getCurrentHoldings,
+  getFormerHoldings,
+} from "../data/holdingAggregator";
+import { fetchExchangeRates, FALLBACK_RATES } from "../api/exchangeRates";
+import { PortfolioContext, type PortfolioState } from "./usePortfolio";
 
-interface PortfolioState {
-  portfolio: PortfolioData;
-  selectedAccount: string | undefined;
-  setSelectedAccount: (name: string | undefined) => void;
-  displayCurrency: CurrencySymbol;
-  setDisplayCurrency: (c: CurrencySymbol) => void;
-  rates: ExchangeRates;
-  currentHoldings: Holding[];
-  formerHoldings: Holding[];
-  allCurrencies: CurrencySymbol[];
-}
-
-const PortfolioContext = createContext<PortfolioState | null>(null);
-
-const DEFAULT_RATES: ExchangeRates = {
-  USD_EUR: 0.92,
-  USD_RON: 4.57,
-  USD_DKK: 6.87,
-  EUR_RON: 4.97,
-  EUR_USD: 1.09,
-  EUR_DKK: 7.46,
-  RON_USD: 0.22,
-  RON_EUR: 0.20,
-  RON_DKK: 1.50,
-  DKK_USD: 0.146,
-  DKK_EUR: 0.134,
-  DKK_RON: 0.67,
-};
+/** Currencies offered in the display-currency selector. */
+const DISPLAY_CURRENCIES: CurrencySymbol[] = ["€", "$", "RON", "DKK"];
 
 export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [portfolio, setPortfolio] = useState<PortfolioData | null>(null);
@@ -51,30 +31,77 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     undefined
   );
   const [displayCurrency, setDisplayCurrency] = useState<CurrencySymbol>("$");
-  const [rates, setRates] = useState<ExchangeRates>(DEFAULT_RATES);
+  const [rates, setRates] = useState<ExchangeRates>(FALLBACK_RATES);
+  const [ratesStatus, setRatesStatus] = useState<RatesStatus>({
+    source: "loading",
+    asOf: null,
+  });
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [editable, setEditable] = useState<EditablePortfolio | null>(null);
 
   useEffect(() => {
-    loadPortfolio().then(setPortfolio).catch(() => {});
+    loadPortfolio()
+      .then((loaded) => {
+        setPortfolio(loaded.portfolio);
+        setEditable(loaded.editable);
+      })
+      .catch((err: unknown) => {
+        console.error(err);
+        setLoadError(err instanceof Error ? err.message : String(err));
+      });
   }, []);
 
   useEffect(() => {
-    fetchExchangeRates().then(setRates).catch(() => {});
+    // fetchExchangeRates never rejects; it reports fallback use instead.
+    fetchExchangeRates().then((r) => {
+      setRates(r.rates);
+      setRatesStatus({ source: r.source, asOf: r.asOf });
+    });
   }, []);
+
+  const filteredAccounts = useMemo(
+    () =>
+      !portfolio
+        ? []
+        : selectedAccount
+          ? portfolio.accounts.filter((a) => a.account_name === selectedAccount)
+          : portfolio.accounts,
+    [portfolio, selectedAccount]
+  );
 
   const currentHoldings = useMemo(
-    () => portfolio ? getCurrentHoldings(portfolio.accounts, selectedAccount) : [],
+    () =>
+      portfolio ? getCurrentHoldings(portfolio.accounts, selectedAccount) : [],
     [portfolio, selectedAccount]
   );
 
   const formerHoldings = useMemo(
-    () => portfolio ? getFormerHoldings(portfolio.accounts, selectedAccount) : [],
+    () =>
+      portfolio ? getFormerHoldings(portfolio.accounts, selectedAccount) : [],
     [portfolio, selectedAccount]
   );
 
-  const allCurrencies = useMemo<CurrencySymbol[]>(
-    () => ["€", "$", "RON"] as CurrencySymbol[],
-    []
+  // Validates the edit, writes the file through the dev server, then shows
+  // the new data. Throws (and changes nothing) if any step fails.
+  const updatePortfolio = useCallback(
+    async (edit: (raw: RawPortfolio) => RawPortfolio) => {
+      if (!editable) throw new Error("Editing needs the dev server.");
+      const next = applyEdit(editable.raw, edit);
+      const saved = await savePortfolioFile(next.raw, editable.version);
+      setEditable({ raw: next.raw, version: saved.version, file: saved.file });
+      setPortfolio(next.portfolio);
+    },
+    [editable]
   );
+
+  if (loadError) {
+    return (
+      <div className="p-6 text-sm text-red-400">
+        <h1 className="text-lg font-semibold mb-2">Could not load portfolio</h1>
+        <pre className="whitespace-pre-wrap">{loadError}</pre>
+      </div>
+    );
+  }
 
   if (!portfolio) {
     return <div>Loading portfolio...</div>;
@@ -84,12 +111,17 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     portfolio,
     selectedAccount,
     setSelectedAccount,
+    filteredAccounts,
     displayCurrency,
     setDisplayCurrency,
     rates,
+    ratesStatus,
     currentHoldings,
     formerHoldings,
-    allCurrencies,
+    allCurrencies: DISPLAY_CURRENCIES,
+    editing: editable
+      ? { raw: editable.raw, file: editable.file, update: updatePortfolio }
+      : null,
   };
 
   return (
@@ -97,10 +129,4 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       {children}
     </PortfolioContext.Provider>
   );
-}
-
-export function usePortfolio(): PortfolioState {
-  const ctx = useContext(PortfolioContext);
-  if (!ctx) throw new Error("usePortfolio must be used within PortfolioProvider");
-  return ctx;
 }
