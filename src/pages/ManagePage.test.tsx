@@ -515,3 +515,38 @@ describe("ManagePage note suggestions", () => {
     expect(header).toEqual(expect.arrayContaining(["Symbol", "Note"]));
   });
 });
+
+describe("ManagePage bonus shares", () => {
+  it("adds bonus shares as a Buy at price 0, without price or fee fields", async () => {
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.selectOptions(f.getByLabelText("Type"), "Bonus");
+    expect(f.queryByLabelText("Price")).toBeNull();
+    expect(f.queryByLabelText("Commission")).toBeNull();
+    expect(f.getByLabelText("Note")).toHaveValue("Bonus Shares");
+    await user.type(f.getByLabelText("Symbol"), "AAA");
+    await user.type(f.getByLabelText("Shares"), "3");
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(last(usd(saves[0]!))).toMatchObject({
+      type: "Buy",
+      symbol: "AAA",
+      shares: 3,
+      price: 0,
+      fee: 0,
+      note: "Bonus Shares",
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Added Bonus shares AAA on 30 Nov 2026."
+    );
+    // Listed and editable as bonus shares.
+    await user.click(
+      screen.getByRole("button", {
+        name: "Edit Bonus shares AAA on 30 Nov 2026",
+      })
+    );
+    expect(within(form("Edit transaction")).getByLabelText("Type")).toHaveValue(
+      "Bonus"
+    );
+  });
+});

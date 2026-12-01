@@ -5,7 +5,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { CURRENCY_SYMBOLS, type TransactionType } from "../../types";
+import { CURRENCY_SYMBOLS } from "../../types";
 import { currencyLabel } from "../../utils/currency";
 import type { RawPortfolio, RawTransaction } from "../../data/rawPortfolio";
 import {
@@ -17,10 +17,17 @@ import {
   symbolDirectory,
   type FormErrors,
   type FormRef,
+  type FormType,
   type TransactionFormValues,
 } from "./formModel";
 
-const TYPES: TransactionType[] = ["Buy", "Sell", "Dividend", "Interest"];
+const TYPES: Array<[FormType, string]> = [
+  ["Buy", "Buy"],
+  ["Bonus", "Bonus shares"],
+  ["Sell", "Sell"],
+  ["Dividend", "Dividend"],
+  ["Interest", "Interest"],
+];
 
 const inputClass =
   "w-full bg-surface border border-white/10 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 aria-[invalid=true]:border-red-500/60";
@@ -104,6 +111,7 @@ export default function TransactionForm({
   );
   const account = raw.accounts.find((a) => a.account_name === values.account);
   const security = isSecurityType(values.type);
+  const bonus = values.type === "Bonus";
 
   /** Applies a change and refreshes the suggested note. */
   const update = (
@@ -162,15 +170,21 @@ export default function TransactionForm({
           <select
             id={id("type")}
             value={values.type}
-            onChange={(e) => set("type", e.target.value as TransactionType)}
+            onChange={(e) => set("type", e.target.value as FormType)}
             className={inputClass}
           >
-            {TYPES.map((t) => (
+            {TYPES.map(([t, label]) => (
               <option key={t} value={t}>
-                {t}
+                {label}
               </option>
             ))}
           </select>
+          {bonus && (
+            <p className="text-xs text-muted mt-1">
+              Free shares (e.g. from a capital increase): added at zero cost,
+              lowering the average cost.
+            </p>
+          )}
         </Field>
         <Field id={id("account")} label="Account" error={errors.account}>
           <select
@@ -271,23 +285,25 @@ export default function TransactionForm({
                 className={inputClass}
               />
             </Field>
-            <Field
-              id={id("price")}
-              label={
-                values.type === "Dividend" ? "Dividend per share" : "Price"
-              }
-              error={errors.price}
-            >
-              <input
+            {!bonus && (
+              <Field
                 id={id("price")}
-                inputMode="decimal"
-                value={values.price}
-                onChange={(e) => set("price", e.target.value)}
-                aria-invalid={invalid("price")}
-                aria-describedby={describedBy("price")}
-                className={inputClass}
-              />
-            </Field>
+                label={
+                  values.type === "Dividend" ? "Dividend per share" : "Price"
+                }
+                error={errors.price}
+              >
+                <input
+                  id={id("price")}
+                  inputMode="decimal"
+                  value={values.price}
+                  onChange={(e) => set("price", e.target.value)}
+                  aria-invalid={invalid("price")}
+                  aria-describedby={describedBy("price")}
+                  className={inputClass}
+                />
+              </Field>
+            )}
           </>
         ) : (
           <Field id={id("amount")} label="Amount" error={errors.amount}>
@@ -303,21 +319,23 @@ export default function TransactionForm({
           </Field>
         )}
 
-        <Field
-          id={id("fee")}
-          label={feeLabel(values.type, account?.dividend_fee)}
-          error={errors.fee}
-        >
-          <input
+        {!bonus && (
+          <Field
             id={id("fee")}
-            inputMode="decimal"
-            value={values.fee}
-            onChange={(e) => set("fee", e.target.value)}
-            aria-invalid={invalid("fee")}
-            aria-describedby={describedBy("fee")}
-            className={inputClass}
-          />
-        </Field>
+            label={feeLabel(values.type, account?.dividend_fee)}
+            error={errors.fee}
+          >
+            <input
+              id={id("fee")}
+              inputMode="decimal"
+              value={values.fee}
+              onChange={(e) => set("fee", e.target.value)}
+              aria-invalid={invalid("fee")}
+              aria-describedby={describedBy("fee")}
+              className={inputClass}
+            />
+          </Field>
+        )}
         <Field
           id={id("country")}
           label="Country"

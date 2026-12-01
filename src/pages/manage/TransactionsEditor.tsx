@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import type { TransactionType } from "../../types";
 import type { RawTransaction } from "../../data/rawPortfolio";
 import type { PortfolioEditing } from "../../context/usePortfolio";
 import {
@@ -12,7 +11,13 @@ import { formatCurrency } from "../../utils/currency";
 import { formatDateStr, parseDate } from "../../utils/dates";
 import { formatShares } from "../../utils/numbers";
 import TransactionForm from "./TransactionForm";
-import { emptyForm, feeLabel, formFromRaw } from "./formModel";
+import {
+  emptyForm,
+  feeLabel,
+  formFromRaw,
+  formTypeOf,
+  type FormType,
+} from "./formModel";
 
 type Mode =
   { kind: "none" } | { kind: "add" } | { kind: "edit"; ref: TransactionRef };
@@ -23,10 +28,19 @@ interface Row {
   dividendFee: "tax" | "commission" | undefined;
 }
 
+const TYPE_LABELS: Record<FormType, string> = {
+  Buy: "Buy",
+  Bonus: "Bonus shares",
+  Sell: "Sell",
+  Dividend: "Dividend",
+  Interest: "Interest",
+};
+const typeLabel = (tx: RawTransaction) => TYPE_LABELS[formTypeOf(tx)];
+
 const describe = (tx: RawTransaction) =>
   tx.type === "Interest"
-    ? `${tx.type} on ${formatDateStr(tx.date)}`
-    : `${tx.type} ${tx.symbol} on ${formatDateStr(tx.date)}`;
+    ? `${typeLabel(tx)} on ${formatDateStr(tx.date)}`
+    : `${typeLabel(tx)} ${tx.symbol} on ${formatDateStr(tx.date)}`;
 
 const selectClass =
   "bg-card border border-white/10 text-white text-sm rounded-lg px-3 py-2";
@@ -44,7 +58,7 @@ export default function TransactionsEditor({
   const [mode, setMode] = useState<Mode>({ kind: "none" });
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [account, setAccount] = useState("__all__");
-  const [type, setType] = useState<TransactionType | "__all__">("__all__");
+  const [type, setType] = useState<FormType | "__all__">("__all__");
   const [query, setQuery] = useState("");
 
   const rows = useMemo(() => {
@@ -61,7 +75,7 @@ export default function TransactionsEditor({
     const q = query.trim().toLowerCase();
     return all
       .filter((r) => account === "__all__" || r.ref.account === account)
-      .filter((r) => type === "__all__" || r.tx.type === type)
+      .filter((r) => type === "__all__" || formTypeOf(r.tx) === type)
       .filter(
         (r) =>
           !q ||
@@ -168,15 +182,13 @@ export default function TransactionsEditor({
         <select
           aria-label="Filter by type"
           value={type}
-          onChange={(e) =>
-            setType(e.target.value as TransactionType | "__all__")
-          }
+          onChange={(e) => setType(e.target.value as FormType | "__all__")}
           className={selectClass}
         >
           <option value="__all__">All types</option>
-          {(["Buy", "Sell", "Dividend", "Interest"] as const).map((t) => (
+          {(Object.keys(TYPE_LABELS) as FormType[]).map((t) => (
             <option key={t} value={t}>
-              {t}
+              {TYPE_LABELS[t]}
             </option>
           ))}
         </select>
@@ -223,7 +235,7 @@ export default function TransactionsEditor({
                     {formatDateStr(r.tx.date)}
                   </td>
                   <td className="py-2 px-3 text-muted">{r.ref.account}</td>
-                  <td className="py-2 px-3 text-white">{r.tx.type}</td>
+                  <td className="py-2 px-3 text-white">{typeLabel(r.tx)}</td>
                   <td className="py-2 px-3 text-white font-medium">
                     {r.tx.symbol ?? "—"}
                   </td>

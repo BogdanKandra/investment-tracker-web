@@ -119,3 +119,27 @@ describe("matchAverageCost", () => {
     expect(sells[0]!.holdingPeriod).toBeNull();
   });
 });
+
+describe("bonus shares (Buy at price 0)", () => {
+  const txs = [
+    buy("01-03-2025", "TLV.RO", 170, 29),
+    buy("21-07-2025", "TLV.RO", 32, 0), // free shares
+    sell("10-09-2025", "TLV.RO", 202, 28),
+  ];
+
+  it("adds shares at no cost, so the whole sell is matched", () => {
+    const { sells } = matchAverageCost(txs);
+    expect(sells[0]).toMatchObject({ matchedShares: 202, costBasis: 170 * 29 });
+  });
+
+  it("raises the gain by the free shares' proceeds", () => {
+    const r = computeCostBasis(txs);
+    expect(r.totalShares).toBe(0);
+    expect(r.realizedPnL).toBeCloseTo(202 * 28 - 170 * 29, 9); // 726
+  });
+
+  it("lowers the average cost while they are held", () => {
+    const r = computeCostBasis(txs.slice(0, 2));
+    expect(r.averageCost).toBeCloseTo((170 * 29) / 202, 9);
+  });
+});

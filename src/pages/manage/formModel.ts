@@ -5,9 +5,20 @@ import type {
   RawTransaction,
 } from "../../data/rawPortfolio";
 
+/**
+ * Transaction types offered by the form. "Bonus" (free shares, e.g. from a
+ * capital increase through reserves) is stored as a Buy at price 0: the
+ * shares join the position without adding cost, so the average cost drops.
+ */
+export type FormType = TransactionType | "Bonus";
+
+/** Free shares are stored as a Buy at price 0. */
+export const isBonusShares = (tx: RawTransaction) =>
+  tx.type === "Buy" && tx.price === 0;
+
 /** Form state for one transaction; numbers are kept as typed. */
 export interface TransactionFormValues {
-  type: TransactionType;
+  type: FormType;
   account: string;
   /** YYYY-MM-DD, as used by <input type="date">. */
   date: string;
@@ -40,7 +51,7 @@ const KNOWN_KEYS = new Set([
   "isin",
 ]);
 
-export const isSecurityType = (t: TransactionType) => t !== "Interest";
+export const isSecurityType = (t: FormType) => t !== "Interest";
 
 /** DD-MM-YYYY (file) -> YYYY-MM-DD (date input). */
 export function toInputDate(ddMmYyyy: string): string {
@@ -56,10 +67,10 @@ export function toFileDate(iso: string): string {
 
 /** What `fee` means for this type, in the user's words. */
 export function feeLabel(
-  type: TransactionType,
+  type: FormType,
   dividendFee: RawAccount["dividend_fee"]
 ): string {
-  if (type === "Buy") return "Commission";
+  if (type === "Buy" || type === "Bonus") return "Commission";
   if (type === "Dividend" && dividendFee === "commission") {
     return "Broker commission";
   }
@@ -68,7 +79,7 @@ export function feeLabel(
 
 export function emptyForm(
   account: RawAccount | undefined,
-  type: TransactionType = "Buy",
+  type: FormType = "Buy",
   today = new Date()
 ): TransactionFormValues {
   const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -95,7 +106,7 @@ export function formFromRaw(
 ): TransactionFormValues {
   const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
   return {
-    type: tx.type,
+    type: isBonusShares(tx) ? "Bonus" : tx.type,
     account,
     date: toInputDate(tx.date),
     symbol: str(tx.symbol),
@@ -141,8 +152,10 @@ export function rawFromForm(
   if (!f.account) errors.account = "Choose an account.";
   if (!isRealDate(f.date)) errors.date = "Enter a valid date.";
 
-  const fee = parseNumber(f.fee) ?? 0;
-  if (fee < 0 || parseNumber(f.fee || "0") === null) {
+  const bonus = f.type === "Bonus";
+  // Free shares carry no cost and no fee.
+  const fee = bonus ? 0 : (parseNumber(f.fee) ?? 0);
+  if (!bonus && (fee < 0 || parseNumber(f.fee || "0") === null)) {
     errors.fee = "Must be zero or more.";
   }
 
@@ -160,13 +173,15 @@ export function rawFromForm(
     const symbol = f.symbol.trim().toUpperCase();
     if (!symbol) errors.symbol = "Symbol is required.";
     const shares = positive("shares", "Shares");
-    const price = positive(
-      "price",
-      f.type === "Dividend" ? "Dividend per share" : "Price"
-    );
+    const price = bonus
+      ? 0
+      : positive(
+          "price",
+          f.type === "Dividend" ? "Dividend per share" : "Price"
+        );
     core = {
       date: toFileDate(f.date),
-      type: f.type,
+      type: bonus ? "Buy" : f.type,
       symbol,
       name: f.name.trim() || symbol,
       shares,
@@ -239,6 +254,7 @@ function sharesHeld(
  *  - Buy: "Accumulation" if the account already holds the symbol, else
  *    "Initiation";
  *  - Sell: "Total Sell" if it sells everything held, else "Partial Sell";
+ *  - Bonus shares: "Bonus Shares";
  *  - Dividend: empty;
  *  - Interest: the note of the account's latest interest payment (e.g.
  *    "Savings Account Interest"), else "Free Funds Interest".
@@ -262,6 +278,8 @@ export function suggestNote(
         ? "Total Sell"
         : "Partial Sell";
     }
+    case "Bonus":
+      return "Bonus Shares";
     case "Dividend":
       return "";
     case "Interest": {
@@ -279,12 +297,16 @@ export function suggestNote(
   }
 }
 
+/** The form type a stored transaction belongs to. */
+export const formTypeOf = (t: RawTransaction): FormType =>
+  isBonusShares(t) ? "Bonus" : t.type;
+
 /** Notes already used with this transaction type, most frequent first. */
-export function noteOptions(p: RawPortfolio, type: TransactionType): string[] {
+export function noteOptions(p: RawPortfolio, type: FormType): string[] {
   const counts = new Map<string, number>();
   for (const a of p.accounts) {
     for (const t of a.transactions) {
-      if (t.type === type && t.note) {
+      if (formTypeOf(t) === type && t.note) {
         counts.set(t.note, (counts.get(t.note) ?? 0) + 1);
       }
     }

@@ -309,7 +309,8 @@ export default function TransactionsPage() {
                   <td
                     className={`py-2.5 px-3 text-sm font-medium ${typeColor}`}
                   >
-                    {tx.type}
+                    {/* Free shares are stored as a Buy at price 0. */}
+                    {tx.type === "Buy" && tx.price === 0 ? "Bonus" : tx.type}
                   </td>
                   <td className="py-2.5 px-3 text-sm text-white font-medium">
                     {tx.symbol ?? "—"}

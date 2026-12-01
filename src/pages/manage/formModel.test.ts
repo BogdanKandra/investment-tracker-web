@@ -3,6 +3,8 @@ import {
   emptyForm,
   feeLabel,
   formFromRaw,
+  formTypeOf,
+  isBonusShares,
   rawFromForm,
   noteOptions,
   suggestNote,
@@ -412,5 +414,59 @@ describe("noteOptions", () => {
     };
     expect(noteOptions(p, "Buy")).toEqual(["Accumulation", "Initiation"]);
     expect(noteOptions(p, "Sell")).toEqual([]);
+  });
+});
+
+describe("bonus shares", () => {
+  it("stores bonus shares as a Buy at price 0 without fee", () => {
+    const { tx, errors } = rawFromForm(
+      base({
+        type: "Bonus",
+        symbol: "TLV.RO",
+        name: "Banca Transilvania",
+        shares: "32",
+        price: "",
+        fee: "5",
+        currency: "RON",
+        note: "Bonus Shares",
+      })
+    );
+    expect(errors).toEqual({});
+    expect(tx).toEqual({
+      date: "30-11-2026",
+      type: "Buy",
+      symbol: "TLV.RO",
+      name: "Banca Transilvania",
+      shares: 32,
+      price: 0,
+      currency: "RON",
+      fee: 0,
+      note: "Bonus Shares",
+    });
+  });
+
+  it("reads a price-0 Buy back as bonus shares, and suggests its note", () => {
+    const raw = rawFromForm(
+      base({ type: "Bonus", symbol: "X", shares: "3" })
+    ).tx!;
+    expect(isBonusShares(raw)).toBe(true);
+    expect(formFromRaw(raw, "a").type).toBe("Bonus");
+    expect(formTypeOf(raw)).toBe("Bonus");
+    expect(
+      suggestNote(
+        {
+          updated_at: "",
+          target_asset_class_distribution: {},
+          watchlist: [],
+          accounts: [],
+        },
+        base({ type: "Bonus" })
+      )
+    ).toBe("Bonus Shares");
+  });
+
+  it("still requires a symbol and a share count", () => {
+    const { errors } = rawFromForm(base({ type: "Bonus" }));
+    expect(Object.keys(errors).sort()).toEqual(["shares", "symbol"]);
   });
 });
