@@ -129,19 +129,24 @@ export default function TransactionForm({
     setValues((v) => ({ ...v, note }));
   };
 
-  // Picking a known symbol fills in its details if they are still empty.
+  // Picking a known symbol fills in its details. A detail follows the symbol
+  // while it is empty or still what the previous symbol filled in; one the
+  // user typed is kept.
   const onSymbol = (symbol: string) => {
-    const info = directory.get(symbol.trim().toUpperCase());
-    update((v) => ({
-      ...v,
-      symbol,
-      ...(info && {
-        name: v.name || info.name,
-        currency: info.currency,
-        country: v.country || (info.country ?? ""),
-        isin: v.isin || (info.isin ?? ""),
-      }),
-    }));
+    update((v) => {
+      const prev = directory.get(v.symbol.trim().toUpperCase());
+      const next = directory.get(symbol.trim().toUpperCase());
+      const follow = (current: string, was?: string, now?: string) =>
+        current === "" || current === (was ?? "") ? (now ?? "") : current;
+      return {
+        ...v,
+        symbol,
+        name: follow(v.name, prev?.name, next?.name),
+        country: follow(v.country, prev?.country, next?.country),
+        isin: follow(v.isin, prev?.isin, next?.isin),
+        ...(next && { currency: next.currency }),
+      };
+    });
   };
 
   const submit = async (e: FormEvent) => {

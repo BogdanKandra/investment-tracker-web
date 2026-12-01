@@ -90,6 +90,32 @@ describe("ManagePage", () => {
     expect(screen.queryByRole("form", { name: "Add transaction" })).toBeNull();
   });
 
+  it("updates prefilled details when the symbol changes, keeping typed ones", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    const symbol = f.getByLabelText("Symbol");
+    const name = f.getByLabelText("Name");
+    await user.type(symbol, "AAA");
+    expect(name).toHaveValue("Alpha Corp");
+
+    // Another known symbol replaces the prefilled name and currency.
+    await user.clear(symbol);
+    await user.type(symbol, "BBB");
+    expect(name).toHaveValue("Beta SE");
+    expect(f.getByLabelText("Currency")).toHaveValue("€");
+
+    // An unknown symbol clears what the previous one filled in.
+    await user.type(symbol, "X");
+    expect(name).toHaveValue("");
+
+    // A name the user typed stays when the symbol changes.
+    await user.type(name, "My name");
+    await user.clear(symbol);
+    await user.type(symbol, "AAA");
+    expect(name).toHaveValue("My name");
+  });
+
   it("adds Interest with an amount instead of security fields", async () => {
     const { saves, user } = setup();
     await user.click(screen.getByRole("button", { name: "Add transaction" }));
