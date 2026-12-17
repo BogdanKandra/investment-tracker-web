@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  classificationOptions,
   emptyForm,
   feeLabel,
   formFromRaw,
@@ -23,6 +24,8 @@ const base = (
     "Buy",
     new Date(2026, 10, 30)
   ),
+  sector: "Technology",
+  industry: "Consumer Electronics",
   ...over,
 });
 
@@ -74,6 +77,8 @@ describe("rawFromForm", () => {
       fee: 1,
       note: "",
       country: "USA",
+      sector: "Technology",
+      industry: "Consumer Electronics",
     });
     expect(Object.keys(tx!)).toEqual([
       "date",
@@ -86,6 +91,8 @@ describe("rawFromForm", () => {
       "fee",
       "note",
       "country",
+      "sector",
+      "industry",
     ]);
   });
 
@@ -151,6 +158,8 @@ describe("rawFromForm", () => {
       currency: "$" as const,
       fee: 0,
       note: "",
+      sector: "Technology",
+      industry: "Software—Application",
       broker_ref: "abc-123",
     };
     const { tx } = rawFromForm(formFromRaw(existing, "a"), existing);
@@ -244,6 +253,126 @@ describe("symbolDirectory", () => {
     expect([...symbolDirectory(p)]).toEqual([
       ["X", { name: "New", currency: "$", country: "USA" }],
     ]);
+  });
+
+  it("keeps the latest Buy's classification past later Sells", () => {
+    const tx = (type: "Buy" | "Sell", extra = {}) => ({
+      date: "01-01-2025",
+      type,
+      symbol: "X",
+      name: "X",
+      shares: 1,
+      price: 1,
+      currency: "$" as const,
+      fee: 0,
+      note: "",
+      ...extra,
+    });
+    const p: RawPortfolio = {
+      updated_at: "01-01-2026",
+      target_asset_class_distribution: {},
+      watchlist: [],
+      accounts: [
+        {
+          account_name: "a",
+          cash: 0,
+          currency: "$",
+          transactions: [
+            tx("Buy", { sector: "Technology", industry: "Semiconductors" }),
+            tx("Sell"),
+          ],
+        },
+      ],
+    };
+    expect(symbolDirectory(p).get("X")).toMatchObject({
+      sector: "Technology",
+      industry: "Semiconductors",
+    });
+  });
+});
+
+describe("classificationOptions", () => {
+  it("lists the sectors used, and the industries of each", () => {
+    const buyTx = (symbol: string, sector: string, industry: string) => ({
+      date: "01-01-2025",
+      type: "Buy" as const,
+      symbol,
+      name: symbol,
+      shares: 1,
+      price: 1,
+      currency: "$" as const,
+      fee: 0,
+      note: "",
+      sector,
+      industry,
+    });
+    const p: RawPortfolio = {
+      updated_at: "01-01-2026",
+      target_asset_class_distribution: {},
+      watchlist: [],
+      accounts: [
+        {
+          account_name: "a",
+          cash: 0,
+          currency: "$",
+          transactions: [
+            buyTx("B", "Technology", "Software"),
+            buyTx("A", "Technology", "Semiconductors"),
+            buyTx("C", "Energy", "Uranium"),
+            buyTx("D", "Technology", "Software"),
+          ],
+        },
+      ],
+    };
+    const { sectors, industries } = classificationOptions(p);
+    expect(sectors).toEqual(["Energy", "Technology"]);
+    expect(industries.get("Technology")).toEqual([
+      "Semiconductors",
+      "Software",
+    ]);
+  });
+});
+
+describe("rawFromForm classification", () => {
+  it("requires a sector and an industry on buys and bonus shares", () => {
+    for (const type of ["Buy", "Bonus"] as const) {
+      const { errors } = rawFromForm(
+        base({
+          type,
+          symbol: "X",
+          shares: "1",
+          price: "1",
+          sector: " ",
+          industry: "",
+        })
+      );
+      expect(errors).toMatchObject({
+        sector: "Sector is required.",
+        industry: "Industry is required.",
+      });
+    }
+  });
+
+  it("leaves them out of other types, even when switched from a Buy", () => {
+    const { tx, errors } = rawFromForm(
+      base({ type: "Sell", symbol: "X", shares: "1", price: "1" }),
+      {
+        date: "01-01-2025",
+        type: "Buy",
+        symbol: "X",
+        name: "X",
+        shares: 1,
+        price: 1,
+        currency: "$",
+        fee: 0,
+        note: "",
+        sector: "Technology",
+        industry: "Software",
+      }
+    );
+    expect(errors).toEqual({});
+    expect(tx).not.toHaveProperty("sector");
+    expect(tx).not.toHaveProperty("industry");
   });
 });
 
@@ -442,6 +571,8 @@ describe("bonus shares", () => {
       currency: "RON",
       fee: 0,
       note: "Bonus Shares",
+      sector: "Technology",
+      industry: "Consumer Electronics",
     });
   });
 

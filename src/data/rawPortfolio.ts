@@ -24,6 +24,9 @@ export interface RawTransaction {
   shares?: number;
   price?: number;
   isin?: string;
+  // Buy (required there)
+  sector?: string;
+  industry?: string;
   // Interest
   amount?: number;
   [key: string]: unknown;

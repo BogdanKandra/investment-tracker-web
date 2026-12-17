@@ -5,9 +5,17 @@ import HoldingRow from "./HoldingRow";
 import { useState, useMemo } from "react";
 import { useTableSort } from "../../hooks/useTableSort";
 import SortableTh from "../common/SortableTh";
+import { classificationOf } from "../../data/industry";
 
 type SortKey =
-  "symbol" | "shares" | "avgCost" | "price" | "value" | "pnl" | "weight";
+  | "symbol"
+  | "sector"
+  | "shares"
+  | "avgCost"
+  | "price"
+  | "value"
+  | "pnl"
+  | "weight";
 
 interface HoldingsListProps {
   holdings: Holding[];
@@ -18,6 +26,8 @@ interface HoldingsListProps {
   onSelect: (symbol: string) => void;
   totalCash: number;
   pricesLoading?: boolean;
+  /** Leave out the cash and total tiles (e.g. while filtered by sector). */
+  hideCash?: boolean;
 }
 
 export default function HoldingsList({
@@ -29,6 +39,7 @@ export default function HoldingsList({
   onSelect,
   totalCash,
   pricesLoading = false,
+  hideCash = false,
 }: HoldingsListProps) {
   const [filter, setFilter] = useState("");
 
@@ -64,7 +75,10 @@ export default function HoldingsList({
     const q = filter.toLowerCase();
     return holdings.filter(
       (h) =>
-        h.symbol.toLowerCase().includes(q) || h.name.toLowerCase().includes(q)
+        h.symbol.toLowerCase().includes(q) ||
+        h.name.toLowerCase().includes(q) ||
+        classificationOf(h).sector.toLowerCase().includes(q) ||
+        classificationOf(h).industry.toLowerCase().includes(q)
     );
   }, [holdings, filter]);
 
@@ -82,6 +96,11 @@ export default function HoldingsList({
     const pnl = (h: Holding) => value(h) - inDisplay(h.totalInvested, h);
     return {
       symbol: (a, b) => a.symbol.localeCompare(b.symbol),
+      sector: (a, b) =>
+        classificationOf(a).sector.localeCompare(classificationOf(b).sector) ||
+        classificationOf(a).industry.localeCompare(
+          classificationOf(b).industry
+        ),
       shares: (a, b) => a.totalShares - b.totalShares,
       avgCost: (a, b) =>
         inDisplay(a.averageCost, a) - inDisplay(b.averageCost, b),
@@ -109,22 +128,29 @@ export default function HoldingsList({
               {formatCurrency(totalPortfolioValue, displayCurrency)}
             </div>
           </div>
-          <div className="text-right">
-            <div className="text-xs text-muted uppercase tracking-wide mb-0.5">
-              Cash
-            </div>
-            <div className="text-sm font-medium text-white">
-              {formatCurrency(totalCash, displayCurrency)}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-xs text-muted uppercase tracking-wide mb-0.5">
-              Total Value
-            </div>
-            <div className="text-sm font-medium text-white">
-              {formatCurrency(totalPortfolioValue + totalCash, displayCurrency)}
-            </div>
-          </div>
+          {!hideCash && (
+            <>
+              <div className="text-right">
+                <div className="text-xs text-muted uppercase tracking-wide mb-0.5">
+                  Cash
+                </div>
+                <div className="text-sm font-medium text-white">
+                  {formatCurrency(totalCash, displayCurrency)}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs text-muted uppercase tracking-wide mb-0.5">
+                  Total Value
+                </div>
+                <div className="text-sm font-medium text-white">
+                  {formatCurrency(
+                    totalPortfolioValue + totalCash,
+                    displayCurrency
+                  )}
+                </div>
+              </div>
+            </>
+          )}
           <div className="text-right">
             <div className="text-xs text-muted uppercase tracking-wide mb-0.5">
               Unrealized P&L
@@ -152,6 +178,9 @@ export default function HoldingsList({
             <tr className="border-b border-white/10">
               <SortableTh sort={sort} sortKey="symbol" className={colClass}>
                 Asset
+              </SortableTh>
+              <SortableTh sort={sort} sortKey="sector" className={colClass}>
+                Sector
               </SortableTh>
               <SortableTh
                 sort={sort}

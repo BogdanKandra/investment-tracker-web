@@ -29,6 +29,8 @@ const minimal = {
           currency: "$",
           fee: 0,
           note: "",
+          sector: "Technology",
+          industry: "Software—Application",
         },
       ],
     },

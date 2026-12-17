@@ -35,6 +35,10 @@ export interface BuyTransaction extends TransactionBase, SecurityFields {
   type: "Buy";
   /** Broker commission paid on top of shares * price. */
   commission: number;
+  /** The company's sector, e.g. "Technology" (see data/industry.ts). */
+  sector: string;
+  /** The company's industry, e.g. "Consumer Electronics". */
+  industry: string;
 }
 
 export interface SellTransaction extends TransactionBase, SecurityFields {

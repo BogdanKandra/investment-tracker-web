@@ -106,6 +106,31 @@ describe("validatePortfolio", () => {
     ]);
   });
 
+  it("requires a sector and an industry on every Buy", () => {
+    const p = rawSample();
+    const tx = p.accounts[0]!.transactions[0]!;
+    delete tx.sector;
+    tx.industry = "  ";
+    const hint = "expected a non-empty string (run npm run populate-industries)";
+    expect(problemsOf(p)).toEqual([
+      `accounts[0].transactions[0].sector: ${hint}`,
+      `accounts[0].transactions[0].industry: ${hint}`,
+    ]);
+  });
+
+  it("does not require a classification on other types", () => {
+    const p = toRawPortfolio(
+      portfolio([
+        account("a", [
+          buy("01-01-2024", "AAA", 2, 10),
+          sell("01-02-2024", "AAA", 1, 12),
+          dividend("01-03-2024", "AAA", 1, 1),
+        ]),
+      ])
+    );
+    expect(problemsOf(p)).toEqual([]);
+  });
+
   it("rejects unknown transaction types", () => {
     const p = rawSample();
     p.accounts[0]!.transactions[0]!.type = "Buyy";

@@ -34,7 +34,10 @@ interface ConcentrationSectionProps {
   displayCurrency: CurrencySymbol;
 }
 
-/** How concentrated the holdings are, and the exposure by country, currency and account. */
+/**
+ * How concentrated the holdings are, and the exposure by country, sector,
+ * industry, currency and account.
+ */
 export default function ConcentrationSection({
   positions,
   cash,
@@ -75,6 +78,16 @@ export default function ConcentrationSection({
       countries: exposureBy(
         positions,
         (p) => p.country,
+        (p) => p.valueDisplay
+      ),
+      sectors: exposureBy(
+        positions,
+        (p) => p.sector,
+        (p) => p.valueDisplay
+      ),
+      industries: exposureBy(
+        positions,
+        (p) => p.industry,
         (p) => p.valueDisplay
       ),
       currencies,
@@ -154,6 +167,7 @@ export default function ConcentrationSection({
                     <tr className="border-b border-white/10">
                       <th className={th}>Symbol</th>
                       <th className={th}>Class</th>
+                      <th className={th}>Sector</th>
                       <th className={`${th} text-right`}>Value</th>
                       <th className={`${th} text-right`}>Weight</th>
                       <th className={`${th} text-right`}>Cumulative</th>
@@ -169,6 +183,7 @@ export default function ConcentrationSection({
                           <div className="text-xs text-muted">{g.name}</div>
                         </td>
                         <td className={`${td} text-muted`}>{g.assetClass}</td>
+                        <td className={`${td} text-muted`}>{g.sector}</td>
                         <td className={`${td} text-right text-white`}>
                           {fmt(g.valueDisplay)}
                         </td>
@@ -187,6 +202,18 @@ export default function ConcentrationSection({
             <ExposureCard
               title="By country (securities)"
               rows={data.countries}
+              fmt={fmt}
+            />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <ExposureCard
+              title="By sector (securities)"
+              rows={data.sectors}
+              fmt={fmt}
+            />
+            <ExposureCard
+              title="By industry (securities)"
+              rows={data.industries}
               fmt={fmt}
             />
           </div>

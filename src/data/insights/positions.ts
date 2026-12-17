@@ -3,6 +3,7 @@ import { getCurrentHoldings } from "../holdingAggregator";
 import { matchAverageCost, type OpenPurchase } from "../costBasis";
 import { getAssetClass } from "../assetClass";
 import { getCountryFromSymbol } from "../taxCalculator";
+import { classificationOf } from "../industry";
 
 /** Converts an amount in `currency` to the display currency. */
 export type ToDisplay = (amount: number, currency: CurrencySymbol) => number;
@@ -15,6 +16,8 @@ export interface Position {
   currency: CurrencySymbol;
   assetClass: string;
   country: string;
+  sector: string;
+  industry: string;
   shares: number;
   averageCost: number;
   /** Purchase cost of the shares held, in the holding's currency. */
@@ -58,6 +61,7 @@ export function buildPositions(
       const value = h.totalShares * price;
       const unrealized = value - h.totalInvested;
       const { openPurchases } = matchAverageCost(h.transactions);
+      const { sector, industry } = classificationOf(h);
       positions.push({
         account: acct.account_name,
         symbol: h.symbol,
@@ -70,6 +74,8 @@ export function buildPositions(
           firstSecurityField(h, "isin"),
           firstSecurityField(h, "country")
         ),
+        sector,
+        industry,
         shares: h.totalShares,
         averageCost: h.averageCost,
         cost: h.totalInvested,
@@ -96,6 +102,8 @@ export interface SymbolGroup {
   currency: CurrencySymbol;
   assetClass: string;
   country: string;
+  sector: string;
+  industry: string;
   shares: number;
   price: number;
   priceIsLive: boolean;
@@ -115,6 +123,8 @@ export function groupBySymbol(positions: readonly Position[]): SymbolGroup[] {
         currency: p.currency,
         assetClass: p.assetClass,
         country: p.country,
+        sector: p.sector,
+        industry: p.industry,
         shares: p.shares,
         price: p.price,
         priceIsLive: p.priceIsLive,

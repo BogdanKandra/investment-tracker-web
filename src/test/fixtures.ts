@@ -48,11 +48,17 @@ export const buy = (
   symbol: string,
   shares: number,
   price: number,
-  opts: SecurityOpts & { commission?: number } = {}
+  opts: SecurityOpts & {
+    commission?: number;
+    sector?: string;
+    industry?: string;
+  } = {}
 ): BuyTransaction => ({
   type: "Buy",
   ...securityFields(date, symbol, shares, price, opts),
   commission: opts.commission ?? 0,
+  sector: opts.sector ?? "Technology",
+  industry: opts.industry ?? "Software—Application",
 });
 
 export const sell = (

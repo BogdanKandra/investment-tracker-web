@@ -52,6 +52,35 @@ function insertByDate(
   return [...list.slice(0, at), tx, ...list.slice(at)];
 }
 
+/**
+ * Sector and industry belong to the company, not the trade: a Buy's
+ * classification is copied to every other Buy of its symbol, in every
+ * account, so a reclassification is a single edit.
+ */
+function syncClassification(p: RawPortfolio, tx: RawTransaction): RawPortfolio {
+  const { symbol, sector, industry } = tx;
+  if (tx.type !== "Buy" || !symbol || !sector || !industry) return p;
+  let changed = false;
+  const accounts = p.accounts.map((a) => {
+    let touched = false;
+    const transactions = a.transactions.map((t) => {
+      if (
+        t.type !== "Buy" ||
+        t.symbol !== symbol ||
+        (t.sector === sector && t.industry === industry)
+      ) {
+        return t;
+      }
+      touched = true;
+      return { ...t, sector, industry };
+    });
+    if (!touched) return a;
+    changed = true;
+    return { ...a, transactions };
+  });
+  return changed ? { ...p, accounts } : p;
+}
+
 export function addTransaction(
   p: RawPortfolio,
   accountName: string,
@@ -59,10 +88,13 @@ export function addTransaction(
 ): RawPortfolio {
   const i = findAccount(p, accountName);
   const account = p.accounts[i]!;
-  return withAccount(p, i, {
-    ...account,
-    transactions: insertByDate(account.transactions, tx),
-  });
+  return syncClassification(
+    withAccount(p, i, {
+      ...account,
+      transactions: insertByDate(account.transactions, tx),
+    }),
+    tx
+  );
 }
 
 export function deleteTransaction(

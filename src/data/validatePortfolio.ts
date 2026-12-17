@@ -204,6 +204,17 @@ export function validatePortfolio(data: unknown): PortfolioData {
           num(tx, "shares", tp);
           num(tx, "price", tp);
           str(tx, "isin", tp, true);
+          if (tx.type === "Buy") {
+            for (const key of ["sector", "industry"]) {
+              const v = tx[key];
+              if (typeof v !== "string" || v.trim() === "") {
+                fail(
+                  `${tp}.${key}`,
+                  "expected a non-empty string (run npm run populate-industries)"
+                );
+              }
+            }
+          }
         }
       });
     });

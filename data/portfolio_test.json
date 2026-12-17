@@ -19,7 +19,7 @@
     "accounts": [
         {
             "account_name": "broker_usd",
-            "cash": 2840.50,
+            "cash": 2840.5,
             "currency": "$",
             "transactions": [
                 {
@@ -37,11 +37,13 @@
                     "symbol": "AAPL",
                     "name": "Apple",
                     "shares": 10,
-                    "price": 172.50,
+                    "price": 172.5,
                     "currency": "$",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Technology",
+                    "industry": "Consumer Electronics"
                 },
                 {
                     "date": "10-03-2022",
@@ -49,11 +51,13 @@
                     "symbol": "MSFT",
                     "name": "Microsoft",
                     "shares": 5,
-                    "price": 291.40,
+                    "price": 291.4,
                     "currency": "$",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Technology",
+                    "industry": "Software—Infrastructure"
                 },
                 {
                     "date": "20-06-2022",
@@ -61,11 +65,13 @@
                     "symbol": "NVDA",
                     "name": "NVIDIA",
                     "shares": 8,
-                    "price": 165.80,
+                    "price": 165.8,
                     "currency": "$",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Technology",
+                    "industry": "Semiconductors"
                 },
                 {
                     "date": "15-09-2022",
@@ -73,11 +79,13 @@
                     "symbol": "SPY",
                     "name": "SPDR S&P 500 ETF",
                     "shares": 3,
-                    "price": 384.60,
+                    "price": 384.6,
                     "currency": "$",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Diversified (ETF)",
+                    "industry": "Diversified (ETF)"
                 },
                 {
                     "date": "11-11-2022",
@@ -85,7 +93,7 @@
                     "symbol": "AAPL",
                     "name": "Apple",
                     "shares": 1,
-                    "price": 2.30,
+                    "price": 2.3,
                     "currency": "$",
                     "fee": 0.69,
                     "note": "",
@@ -97,7 +105,7 @@
                     "symbol": "MSFT",
                     "name": "Microsoft",
                     "shares": 1,
-                    "price": 3.40,
+                    "price": 3.4,
                     "currency": "$",
                     "fee": 1.02,
                     "note": "",
@@ -111,7 +119,7 @@
                     "shares": 1,
                     "price": 4.68,
                     "currency": "$",
-                    "fee": 1.40,
+                    "fee": 1.4,
                     "note": "",
                     "country": "USA"
                 },
@@ -121,11 +129,13 @@
                     "symbol": "AAPL",
                     "name": "Apple",
                     "shares": 5,
-                    "price": 134.50,
+                    "price": 134.5,
                     "currency": "$",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Technology",
+                    "industry": "Consumer Electronics"
                 },
                 {
                     "date": "17-02-2023",
@@ -133,7 +143,7 @@
                     "symbol": "AAPL",
                     "name": "Apple",
                     "shares": 1,
-                    "price": 3.60,
+                    "price": 3.6,
                     "currency": "$",
                     "fee": 1.08,
                     "note": "",
@@ -157,11 +167,13 @@
                     "symbol": "TSLA",
                     "name": "Tesla",
                     "shares": 15,
-                    "price": 185.60,
+                    "price": 185.6,
                     "currency": "$",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Consumer Cyclical",
+                    "industry": "Auto Manufacturers"
                 },
                 {
                     "date": "15-06-2023",
@@ -169,7 +181,7 @@
                     "symbol": "AAPL",
                     "name": "Apple",
                     "shares": 5,
-                    "price": 184.30,
+                    "price": 184.3,
                     "currency": "$",
                     "fee": 0,
                     "note": "Partial Sell",
@@ -181,11 +193,13 @@
                     "symbol": "V",
                     "name": "Visa",
                     "shares": 8,
-                    "price": 236.40,
+                    "price": 236.4,
                     "currency": "$",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Financial Services",
+                    "industry": "Credit Services"
                 },
                 {
                     "date": "11-08-2023",
@@ -193,7 +207,7 @@
                     "symbol": "AAPL",
                     "name": "Apple",
                     "shares": 1,
-                    "price": 2.40,
+                    "price": 2.4,
                     "currency": "$",
                     "fee": 0.24,
                     "note": "",
@@ -217,11 +231,13 @@
                     "symbol": "MSFT",
                     "name": "Microsoft",
                     "shares": 3,
-                    "price": 321.80,
+                    "price": 321.8,
                     "currency": "$",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Technology",
+                    "industry": "Software—Infrastructure"
                 },
                 {
                     "date": "19-12-2023",
@@ -241,11 +257,13 @@
                     "symbol": "NVDA",
                     "name": "NVIDIA",
                     "shares": 5,
-                    "price": 495.80,
+                    "price": 495.8,
                     "currency": "$",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Technology",
+                    "industry": "Semiconductors"
                 },
                 {
                     "date": "16-02-2024",
@@ -253,7 +271,7 @@
                     "symbol": "AAPL",
                     "name": "Apple",
                     "shares": 1,
-                    "price": 2.50,
+                    "price": 2.5,
                     "currency": "$",
                     "fee": 0.25,
                     "note": "",
@@ -265,11 +283,13 @@
                     "symbol": "QQQ",
                     "name": "Invesco QQQ ETF",
                     "shares": 4,
-                    "price": 435.20,
+                    "price": 435.2,
                     "currency": "$",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Diversified (ETF)",
+                    "industry": "Diversified (ETF)"
                 },
                 {
                     "date": "13-09-2024",
@@ -289,7 +309,7 @@
                     "symbol": "TSLA",
                     "name": "Tesla",
                     "shares": 10,
-                    "price": 247.50,
+                    "price": 247.5,
                     "currency": "$",
                     "fee": 0,
                     "note": "Partial Sell",
@@ -313,11 +333,13 @@
                     "symbol": "AAPL",
                     "name": "Apple",
                     "shares": 3,
-                    "price": 209.40,
+                    "price": 209.4,
                     "currency": "$",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Technology",
+                    "industry": "Consumer Electronics"
                 },
                 {
                     "date": "10-01-2025",
@@ -325,11 +347,13 @@
                     "symbol": "SPY",
                     "name": "SPDR S&P 500 ETF",
                     "shares": 2,
-                    "price": 591.80,
+                    "price": 591.8,
                     "currency": "$",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Diversified (ETF)",
+                    "industry": "Diversified (ETF)"
                 },
                 {
                     "date": "10-02-2025",
@@ -337,7 +361,7 @@
                     "symbol": "NVDA",
                     "name": "NVIDIA",
                     "shares": 3,
-                    "price": 785.60,
+                    "price": 785.6,
                     "currency": "$",
                     "fee": 0,
                     "note": "Partial Sell",
@@ -358,11 +382,13 @@
                     "symbol": "V",
                     "name": "Visa",
                     "shares": 3,
-                    "price": 296.50,
+                    "price": 296.5,
                     "currency": "$",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "USA"
+                    "country": "USA",
+                    "sector": "Financial Services",
+                    "industry": "Credit Services"
                 },
                 {
                     "date": "16-05-2025",
@@ -392,7 +418,7 @@
         },
         {
             "account_name": "broker_eur",
-            "cash": 1250.00,
+            "cash": 1250,
             "currency": "€",
             "transactions": [
                 {
@@ -401,11 +427,13 @@
                     "symbol": "AIR.PA",
                     "name": "Airbus",
                     "shares": 4,
-                    "price": 102.30,
+                    "price": 102.3,
                     "currency": "€",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "France"
+                    "country": "France",
+                    "sector": "Industrials",
+                    "industry": "Aerospace & Defense"
                 },
                 {
                     "date": "15-07-2022",
@@ -413,11 +441,13 @@
                     "symbol": "ASML.AS",
                     "name": "ASML Holding",
                     "shares": 1,
-                    "price": 510.40,
+                    "price": 510.4,
                     "currency": "€",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "Netherlands"
+                    "country": "Netherlands",
+                    "sector": "Technology",
+                    "industry": "Semiconductor Equipment & Materials"
                 },
                 {
                     "date": "10-02-2023",
@@ -425,11 +455,13 @@
                     "symbol": "OR.PA",
                     "name": "L'Oréal",
                     "shares": 3,
-                    "price": 405.20,
+                    "price": 405.2,
                     "currency": "€",
                     "fee": 0,
                     "note": "Initiation",
-                    "country": "France"
+                    "country": "France",
+                    "sector": "Consumer Defensive",
+                    "industry": "Household & Personal Products"
                 },
                 {
                     "date": "28-04-2023",
@@ -437,7 +469,7 @@
                     "symbol": "AIR.PA",
                     "name": "Airbus",
                     "shares": 1,
-                    "price": 7.20,
+                    "price": 7.2,
                     "currency": "€",
                     "fee": 0.92,
                     "note": "",
@@ -449,7 +481,7 @@
                     "symbol": "OR.PA",
                     "name": "L'Oréal",
                     "shares": 1,
-                    "price": 13.80,
+                    "price": 13.8,
                     "currency": "€",
                     "fee": 1.77,
                     "note": "",
@@ -461,11 +493,13 @@
                     "symbol": "AIR.PA",
                     "name": "Airbus",
                     "shares": 3,
-                    "price": 131.60,
+                    "price": 131.6,
                     "currency": "€",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "France"
+                    "country": "France",
+                    "sector": "Industrials",
+                    "industry": "Aerospace & Defense"
                 },
                 {
                     "date": "25-10-2023",
@@ -485,11 +519,13 @@
                     "symbol": "ASML.AS",
                     "name": "ASML Holding",
                     "shares": 1,
-                    "price": 712.80,
+                    "price": 712.8,
                     "currency": "€",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "Netherlands"
+                    "country": "Netherlands",
+                    "sector": "Technology",
+                    "industry": "Semiconductor Equipment & Materials"
                 },
                 {
                     "date": "26-04-2024",
@@ -497,7 +533,7 @@
                     "symbol": "AIR.PA",
                     "name": "Airbus",
                     "shares": 1,
-                    "price": 12.60,
+                    "price": 12.6,
                     "currency": "€",
                     "fee": 1.61,
                     "note": "",
@@ -509,11 +545,13 @@
                     "symbol": "OR.PA",
                     "name": "L'Oréal",
                     "shares": 2,
-                    "price": 380.50,
+                    "price": 380.5,
                     "currency": "€",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "France"
+                    "country": "France",
+                    "sector": "Consumer Defensive",
+                    "industry": "Household & Personal Products"
                 },
                 {
                     "date": "24-05-2024",
@@ -521,7 +559,7 @@
                     "symbol": "OR.PA",
                     "name": "L'Oréal",
                     "shares": 1,
-                    "price": 26.50,
+                    "price": 26.5,
                     "currency": "€",
                     "fee": 3.39,
                     "note": "",
@@ -533,7 +571,7 @@
                     "symbol": "ASML.AS",
                     "name": "ASML Holding",
                     "shares": 1,
-                    "price": 3.20,
+                    "price": 3.2,
                     "currency": "€",
                     "fee": 0.41,
                     "note": "",
@@ -545,7 +583,7 @@
                     "symbol": "AIR.PA",
                     "name": "Airbus",
                     "shares": 3,
-                    "price": 142.80,
+                    "price": 142.8,
                     "currency": "€",
                     "fee": 0,
                     "note": "Partial Sell",
@@ -557,11 +595,13 @@
                     "symbol": "AIR.PA",
                     "name": "Airbus",
                     "shares": 2,
-                    "price": 157.40,
+                    "price": 157.4,
                     "currency": "€",
                     "fee": 0,
                     "note": "Accumulation",
-                    "country": "France"
+                    "country": "France",
+                    "sector": "Industrials",
+                    "industry": "Aerospace & Defense"
                 },
                 {
                     "date": "10-03-2025",
@@ -569,7 +609,7 @@
                     "symbol": "OR.PA",
                     "name": "L'Oréal",
                     "shares": 2,
-                    "price": 365.40,
+                    "price": 365.4,
                     "currency": "€",
                     "fee": 0,
                     "note": "Partial Sell",
@@ -581,7 +621,7 @@
                     "symbol": "AIR.PA",
                     "name": "Airbus",
                     "shares": 1,
-                    "price": 9.00,
+                    "price": 9,
                     "currency": "€",
                     "fee": 1.15,
                     "note": "",
@@ -590,7 +630,7 @@
                 {
                     "date": "01-05-2025",
                     "type": "Interest",
-                    "amount": 3.60,
+                    "amount": 3.6,
                     "currency": "€",
                     "fee": 0,
                     "note": "Free Funds Interest",
@@ -602,7 +642,7 @@
                     "symbol": "OR.PA",
                     "name": "L'Oréal",
                     "shares": 1,
-                    "price": 17.10,
+                    "price": 17.1,
                     "currency": "€",
                     "fee": 2.19,
                     "note": "",
@@ -612,7 +652,7 @@
         },
         {
             "account_name": "broker_ron",
-            "cash": 3500.00,
+            "cash": 3500,
             "currency": "RON",
             "transactions": [
                 {
@@ -621,11 +661,13 @@
                     "symbol": "TLV.RO",
                     "name": "Banca Transilvania",
                     "shares": 100,
-                    "price": 23.40,
+                    "price": 23.4,
                     "currency": "RON",
                     "fee": 1.87,
                     "note": "Initiation",
-                    "country": "Romania"
+                    "country": "Romania",
+                    "sector": "Financial Services",
+                    "industry": "Banks—Regional"
                 },
                 {
                     "date": "15-07-2022",
@@ -633,9 +675,9 @@
                     "symbol": "TLV.RO",
                     "name": "Banca Transilvania",
                     "shares": 1,
-                    "price": 42.00,
+                    "price": 42,
                     "currency": "RON",
-                    "fee": 2.10,
+                    "fee": 2.1,
                     "note": "",
                     "country": "Romania"
                 },
@@ -645,11 +687,13 @@
                     "symbol": "SNN.RO",
                     "name": "Nuclearelectrica",
                     "shares": 50,
-                    "price": 51.80,
+                    "price": 51.8,
                     "currency": "RON",
                     "fee": 2.07,
                     "note": "Initiation",
-                    "country": "Romania"
+                    "country": "Romania",
+                    "sector": "Utilities",
+                    "industry": "Utilities—Regulated Electric"
                 },
                 {
                     "date": "20-05-2023",
@@ -657,11 +701,13 @@
                     "symbol": "TLV.RO",
                     "name": "Banca Transilvania",
                     "shares": 150,
-                    "price": 26.80,
+                    "price": 26.8,
                     "currency": "RON",
                     "fee": 3.22,
                     "note": "Accumulation",
-                    "country": "Romania"
+                    "country": "Romania",
+                    "sector": "Financial Services",
+                    "industry": "Banks—Regional"
                 },
                 {
                     "date": "14-07-2023",
@@ -669,7 +715,7 @@
                     "symbol": "TLV.RO",
                     "name": "Banca Transilvania",
                     "shares": 1,
-                    "price": 127.50,
+                    "price": 127.5,
                     "currency": "RON",
                     "fee": 6.38,
                     "note": "",
@@ -681,9 +727,9 @@
                     "symbol": "SNN.RO",
                     "name": "Nuclearelectrica",
                     "shares": 1,
-                    "price": 270.00,
+                    "price": 270,
                     "currency": "RON",
-                    "fee": 13.50,
+                    "fee": 13.5,
                     "note": "",
                     "country": "Romania"
                 },
@@ -693,11 +739,13 @@
                     "symbol": "TLV.RO",
                     "name": "Banca Transilvania",
                     "shares": 100,
-                    "price": 29.20,
+                    "price": 29.2,
                     "currency": "RON",
                     "fee": 2.34,
                     "note": "Accumulation",
-                    "country": "Romania"
+                    "country": "Romania",
+                    "sector": "Financial Services",
+                    "industry": "Banks—Regional"
                 },
                 {
                     "date": "12-07-2024",
@@ -705,7 +753,7 @@
                     "symbol": "TLV.RO",
                     "name": "Banca Transilvania",
                     "shares": 1,
-                    "price": 203.00,
+                    "price": 203,
                     "currency": "RON",
                     "fee": 10.15,
                     "note": "",
@@ -717,11 +765,13 @@
                     "symbol": "SNN.RO",
                     "name": "Nuclearelectrica",
                     "shares": 30,
-                    "price": 55.60,
+                    "price": 55.6,
                     "currency": "RON",
                     "fee": 1.33,
                     "note": "Accumulation",
-                    "country": "Romania"
+                    "country": "Romania",
+                    "sector": "Utilities",
+                    "industry": "Utilities—Regulated Electric"
                 },
                 {
                     "date": "16-09-2024",
@@ -729,9 +779,9 @@
                     "symbol": "SNN.RO",
                     "name": "Nuclearelectrica",
                     "shares": 1,
-                    "price": 464.00,
+                    "price": 464,
                     "currency": "RON",
-                    "fee": 23.20,
+                    "fee": 23.2,
                     "note": "",
                     "country": "Romania"
                 },
@@ -741,7 +791,7 @@
                     "symbol": "TLV.RO",
                     "name": "Banca Transilvania",
                     "shares": 100,
-                    "price": 31.50,
+                    "price": 31.5,
                     "currency": "RON",
                     "fee": 2.52,
                     "note": "Partial Sell",
@@ -751,7 +801,7 @@
         },
         {
             "account_name": "crypto_exchange",
-            "cash": 380.00,
+            "cash": 380,
             "currency": "€",
             "transactions": [
                 {
@@ -760,10 +810,12 @@
                     "symbol": "BTC-EUR",
                     "name": "Bitcoin",
                     "shares": 0.05,
-                    "price": 28450.20,
+                    "price": 28450.2,
                     "currency": "€",
                     "fee": 0.71,
-                    "note": "Initiation"
+                    "note": "Initiation",
+                    "sector": "Cryptocurrency",
+                    "industry": "Cryptocurrency"
                 },
                 {
                     "date": "20-11-2022",
@@ -771,10 +823,12 @@
                     "symbol": "BTC-EUR",
                     "name": "Bitcoin",
                     "shares": 0.03,
-                    "price": 15680.40,
+                    "price": 15680.4,
                     "currency": "€",
                     "fee": 0.47,
-                    "note": "Buy the dip"
+                    "note": "Buy the dip",
+                    "sector": "Cryptocurrency",
+                    "industry": "Cryptocurrency"
                 },
                 {
                     "date": "25-03-2023",
@@ -782,10 +836,12 @@
                     "symbol": "ETH-EUR",
                     "name": "Ethereum",
                     "shares": 1.5,
-                    "price": 1640.80,
+                    "price": 1640.8,
                     "currency": "€",
                     "fee": 2.46,
-                    "note": "Initiation"
+                    "note": "Initiation",
+                    "sector": "Cryptocurrency",
+                    "industry": "Cryptocurrency"
                 },
                 {
                     "date": "10-11-2023",
@@ -793,10 +849,12 @@
                     "symbol": "BTC-EUR",
                     "name": "Bitcoin",
                     "shares": 0.02,
-                    "price": 34820.60,
+                    "price": 34820.6,
                     "currency": "€",
-                    "fee": 0.70,
-                    "note": "Accumulation"
+                    "fee": 0.7,
+                    "note": "Accumulation",
+                    "sector": "Cryptocurrency",
+                    "industry": "Cryptocurrency"
                 },
                 {
                     "date": "28-02-2024",
@@ -804,10 +862,12 @@
                     "symbol": "ETH-EUR",
                     "name": "Ethereum",
                     "shares": 0.8,
-                    "price": 2870.40,
+                    "price": 2870.4,
                     "currency": "€",
-                    "fee": 2.30,
-                    "note": "Accumulation"
+                    "fee": 2.3,
+                    "note": "Accumulation",
+                    "sector": "Cryptocurrency",
+                    "industry": "Cryptocurrency"
                 },
                 {
                     "date": "20-05-2024",
@@ -815,7 +875,7 @@
                     "symbol": "ETH-EUR",
                     "name": "Ethereum",
                     "shares": 0.5,
-                    "price": 2920.30,
+                    "price": 2920.3,
                     "currency": "€",
                     "fee": 1.46,
                     "note": "Partial Sell"
@@ -826,10 +886,12 @@
                     "symbol": "BTC-EUR",
                     "name": "Bitcoin",
                     "shares": 0.01,
-                    "price": 62340.80,
+                    "price": 62340.8,
                     "currency": "€",
                     "fee": 0.62,
-                    "note": "Accumulation"
+                    "note": "Accumulation",
+                    "sector": "Cryptocurrency",
+                    "industry": "Cryptocurrency"
                 },
                 {
                     "date": "12-01-2025",
@@ -837,7 +899,7 @@
                     "symbol": "BTC-EUR",
                     "name": "Bitcoin",
                     "shares": 0.04,
-                    "price": 91250.40,
+                    "price": 91250.4,
                     "currency": "€",
                     "fee": 3.65,
                     "note": "Partial Sell"

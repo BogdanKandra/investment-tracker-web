@@ -1,5 +1,8 @@
 import type { CurrencySymbol, Transaction } from "../types";
+import { isCryptoSymbol, isEtf } from "./industry";
 import { getCountryFromSymbol } from "./taxCalculator";
+
+export { isCryptoSymbol };
 
 /**
  * Asset classes the app knows, in display order. Targets in
@@ -15,13 +18,6 @@ export const ASSET_CLASSES = [
 ] as const;
 
 export const CASH_CLASS = "Cash";
-
-/** Crypto pairs as Yahoo lists them, e.g. BTC-EUR. */
-const CRYPTO_SYMBOL = /^[A-Z]+-[A-Z]{3}$/;
-
-export function isCryptoSymbol(symbol: string): boolean {
-  return CRYPTO_SYMBOL.test(symbol);
-}
 
 /**
  * The asset class of a security: crypto by its symbol pattern, ETF when the
@@ -39,8 +35,7 @@ export function getAssetClass(holding: {
 
   if (isCryptoSymbol(symbol)) return "Crypto";
 
-  const upper = (name + " " + symbol).toUpperCase();
-  if (upper.includes("ETF")) return "ETF";
+  if (isEtf(symbol, name)) return "ETF";
 
   let country: string | undefined;
   let isin: string | undefined;

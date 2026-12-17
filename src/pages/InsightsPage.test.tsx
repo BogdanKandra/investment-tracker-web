@@ -245,3 +245,20 @@ describe("InsightsPage", () => {
     );
   });
 });
+
+describe("InsightsPage sector and industry exposure", () => {
+  beforeEach(() => {
+    mockFetch();
+  });
+
+  it("sums the securities by sector and by industry", async () => {
+    render();
+    await pricesLoaded();
+    const sectors = cardOf("By sector (securities)");
+    // AAA $2250 + CCC $33.33 = $2283.33 of $3616.67.
+    expect(sectors).toHaveTextContent("Technology$2,283.33 · 63.1%");
+    expect(sectors).toHaveTextContent("Industrials$1,333.33 · 36.9%");
+    const industries = cardOf("By industry (securities)");
+    expect(industries).toHaveTextContent("Semiconductors$33.33 · 0.9%");
+  });
+});

@@ -24,6 +24,8 @@ const buyRaw = (date: string, symbol: string): RawTransaction => ({
   currency: "$",
   fee: 0,
   note: "",
+  sector: "Technology",
+  industry: "Software—Application",
 });
 
 function sample(): RawPortfolio {
@@ -99,6 +101,35 @@ describe("transaction edits", () => {
     );
     expect(symbols(p, 0)).toEqual(["A1", "A2"]);
     expect(symbols(p, 1)).toEqual(["A3"]);
+  });
+
+  it("copies a Buy's sector and industry to the symbol's other Buys", () => {
+    const p = addTransaction(
+      sample(),
+      "b",
+      buy("01-01-2025", "A1"),
+    );
+    const reclassified = {
+      ...buy("01-06-2025", "A1"),
+      sector: "Healthcare",
+      industry: "Biotechnology",
+    };
+    const next = updateTransaction(
+      p,
+      { account: "b", index: 0 },
+      "b",
+      reclassified
+    );
+    const a1 = next.accounts
+      .flatMap((a) => a.transactions)
+      .filter((t) => t.symbol === "A1");
+    expect(a1).toHaveLength(2);
+    for (const t of a1) {
+      expect(t).toMatchObject({ sector: "Healthcare", industry: "Biotechnology" });
+    }
+    // Other symbols keep theirs; the input is untouched.
+    expect(next.accounts[0]!.transactions[1]!.sector).toBe("Technology");
+    expect(p.accounts[0]!.transactions[0]!.sector).toBe("Technology");
   });
 
   it("rejects unknown accounts and positions", () => {

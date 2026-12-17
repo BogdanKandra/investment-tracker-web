@@ -1,6 +1,7 @@
 import type { Holding, CurrencySymbol, ExchangeRates } from "../../types";
 import { formatCurrency, convertCurrency } from "../../utils/currency";
 import { formatShares, formatPercent } from "../../utils/numbers";
+import { classificationOf } from "../../data/industry";
 
 interface HoldingRowProps {
   holding: Holding;
@@ -61,6 +62,7 @@ export default function HoldingRow({
   );
 
   const pnlColor = unrealizedPnL >= 0 ? "text-gain" : "text-loss";
+  const { sector, industry } = classificationOf(holding);
 
   return (
     <tr
@@ -73,6 +75,20 @@ export default function HoldingRow({
         <div className="font-medium text-white">{holding.symbol}</div>
         <div className="text-xs text-muted truncate max-w-[120px]">
           {holding.name}
+        </div>
+      </td>
+      <td className="py-3 px-3">
+        <div
+          className="text-sm text-white truncate max-w-[140px]"
+          title={sector}
+        >
+          {sector}
+        </div>
+        <div
+          className="text-xs text-muted truncate max-w-[140px]"
+          title={industry}
+        >
+          {industry}
         </div>
       </td>
       <td className="py-3 px-3 text-right text-sm">

@@ -46,6 +46,10 @@ accounts that have no transactions.
   transactions; update them in the account settings.
 - In dev, the app reads the file through the API, so after editing the JSON
   by hand, reload the page to see the change.
+- A Buy needs a **sector** and an **industry**. Picking a symbol you already
+  hold fills them in from its earlier buys (crypto and ETFs get fixed labels),
+  and **Look up** fetches them from Yahoo Finance for a new one. Changing them
+  on one buy changes them on every buy of that symbol.
 - Saved files use the same layout as before (4-space indent, the file's line
   endings). The first save writes numbers in their shortest form (`1.50`
   becomes `1.5`); the values don't change.
@@ -84,12 +88,12 @@ account's holdings and cash alone.
   target but nothing held asks you to pick a security, suggesting watchlist
   symbols of that class. Asset classes are `US Stocks`, `International
 Stocks`, `ETF`, `Crypto` and `Cash`: crypto by its symbol (`BTC-EUR`), ETFs
-  by "ETF" in the name or symbol, and stocks by country (see `country`
+  by the word "ETF" in the name or a symbol ending in ETF, and stocks by country (see `country`
   below), where anything outside the USA is international.
 
 - **Concentration & exposure**: largest positions, the Herfindahl index (and
   the number of equal positions it amounts to), and exposure by country,
-  trading currency and account, with warnings when one position (ETFs
+  sector, industry, trading currency and account, with warnings when one position (ETFs
   excepted) or one currency goes over its limit.
 - **Tax-aware sell timing**: positions with a gain whose oldest shares turn
   one year old within 90 days (a sell after that is taxed at the lower
@@ -118,6 +122,7 @@ Stocks`, `ETF`, `Crypto` and `Cash`: crypto by its symbol (`BTC-EUR`), ETFs
 | `npm run format` / `format:check`   | Prettier: rewrite / verify formatting                                                            |
 | `npm run check`                     | All gates in order: types, lint, format, tests, build                                            |
 | `npm run populate-countries [file]` | Fill in missing `country` fields via the OpenFIGI API                                            |
+| `npm run populate-industries`       | Fill in missing `sector`/`industry` on Buys via Yahoo Finance (`-- --dry-run`, `-- <file>`)      |
 | `npm run update-bnr-rates [years]`  | Download BNR daily rates and store yearly averages (default: last year and this year)            |
 
 On Windows, run the tests from PowerShell, cmd or the VS Code terminal. In
@@ -160,6 +165,8 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
           "fee": 1,
           "note": "",
           "country": "USA",
+          "sector": "Technology",
+          "industry": "Consumer Electronics",
         },
         {
           "date": "20-01-2022",
@@ -211,6 +218,15 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
   (`.RO`, `.PA`, `.DE`, `.AS`) or the currency. The suffix is where the
   share trades, not where the company is based (e.g. an Irish ETF traded as
   `XAIX.DE`), so set it explicitly when they differ.
+- `sector` and `industry` are required on every `Buy` (bonus shares too).
+  Other types don't carry them: a symbol's Sells and Dividends take its
+  Buys'. Stocks use
+  Yahoo Finance's labels (e.g. `Technology` / `Consumer Electronics`), ETFs
+  `Diversified (ETF)` for both (change it for a sector ETF) and crypto
+  `Cryptocurrency`. The Dashboard, Holdings, Transactions and Insights pages
+  group and filter by them. `npm run populate-industries` fills in what is
+  missing (backing the file up to `data/backups/` first) and lists symbols
+  Yahoo doesn't know, to fill in by hand.
 - **Bonus shares** (free shares, e.g. from a capital increase through
   reserves) are a `Buy` with `"price": 0`. They join the position at no
   cost, lowering its average cost. The Manage page offers them as the

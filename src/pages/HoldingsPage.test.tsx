@@ -162,3 +162,58 @@ describe("HoldingsPage", () => {
     expect(within(ddd).getByText("+48.50%")).toBeVisible();
   });
 });
+
+// Sectors: AAA and CCC Technology, BBB Industrials, DDD (closed) Healthcare.
+describe("HoldingsPage sectors", () => {
+  /** A slice's row in the allocation chart's legend (not the table). */
+  const legendItem = (name: string) =>
+    screen
+      .getAllByTitle(name)
+      .map((e) => e.closest("li"))
+      .find((li) => li !== null)!;
+
+  it("shows each holding's sector and industry", async () => {
+    mockFetch();
+    renderWithPortfolio(<HoldingsPage />);
+    await pricesLoaded();
+    const bbb = holdingRows().find((r) => r.textContent!.includes("BBB"))!;
+    expect(within(bbb).getByText("Industrials")).toBeVisible();
+    expect(within(bbb).getByText("Aerospace & Defense")).toBeVisible();
+  });
+
+  it("filters current and former holdings by sector", async () => {
+    mockFetch();
+    const user = userEvent.setup();
+    renderWithPortfolio(<HoldingsPage />);
+    await pricesLoaded();
+    const select = screen.getByRole("combobox", { name: "Filter by sector" });
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+    ).toEqual(["All Sectors", "Healthcare", "Industrials", "Technology"]);
+
+    await user.selectOptions(select, "Technology");
+    expect(symbolsInOrder()).toEqual(["AAA", "CCC"]);
+    expect(screen.queryByText(/Former Holdings/)).toBeNull();
+
+    await user.selectOptions(select, "Healthcare");
+    expect(screen.getByText("No holdings found")).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: /Former Holdings \(1\)/ })
+    );
+    expect(screen.getByText("DDD")).toBeVisible();
+  });
+
+  it("switches the allocation chart to sectors and industries", async () => {
+    mockFetch();
+    const user = userEvent.setup();
+    renderWithPortfolio(<HoldingsPage />);
+    await pricesLoaded();
+    await user.click(screen.getByRole("button", { name: "By sector" }));
+    // Technology $2250 + $33.33 of $3616.67 securities.
+    expect(legendItem("Technology")).toHaveTextContent("63.1%");
+    await user.click(screen.getByRole("button", { name: "By industry" }));
+    expect(legendItem("Semiconductors")).toHaveTextContent("0.9%");
+  });
+});
