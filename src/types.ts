@@ -35,6 +35,10 @@ export interface BuyTransaction extends TransactionBase, SecurityFields {
   type: "Buy";
   /** Broker commission paid on top of shares * price. */
   commission: number;
+  /** The company's sector, e.g. "Technology" (see data/industry.ts). */
+  sector: string;
+  /** The company's industry, e.g. "Consumer Electronics". */
+  industry: string;
 }
 
 export interface SellTransaction extends TransactionBase, SecurityFields {
@@ -121,8 +125,32 @@ export interface PortfolioData {
   /** Dates (DD-MM-YYYY) of later W-8BEN forms that renewed the default one. */
   w_8ben_renewed_at?: string[];
   target_asset_class_distribution: Record<string, number>;
+  /** Settings of the Insights page's investment plan. */
+  investment_plan?: InvestmentPlan;
   accounts: Account[];
   watchlist: WatchlistItem[];
+}
+
+/**
+ * How the investment plan works toward the targets: invest new money only,
+ * also sell what is overweight, or rank holdings by distance from their
+ * 52-week peak.
+ */
+export const REBALANCE_MODES = ["contribute", "rebalance", "peak"] as const;
+export type RebalanceMode = (typeof REBALANCE_MODES)[number];
+
+/** Investment plan settings; every field is optional (see investmentPlan.ts). */
+export interface InvestmentPlan {
+  /** New money to invest each time (e.g. monthly). */
+  monthly_contribution?: number;
+  contribution_currency?: CurrencySymbol;
+  /** Classes further than this from their target (percentage points) are acted on first. */
+  drift_threshold_pp?: number;
+  /** Warn when one position (ETFs excepted) is more than this % of the securities. */
+  position_limit_pct?: number;
+  /** Warn when one currency is more than this % of the portfolio. */
+  currency_limit_pct?: number;
+  default_mode?: RebalanceMode;
 }
 
 export interface Holding {

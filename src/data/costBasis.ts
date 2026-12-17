@@ -14,6 +14,39 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type HoldingPeriod = "underOneYear" | "overOneYear";
 
+/**
+ * How long shares bought on `bought` have been held on `sold`: over one
+ * year once at least 365 days have passed. The rate brokers withhold on a
+ * gain depends on it.
+ */
+export function holdingPeriodBetween(bought: Date, sold: Date): HoldingPeriod {
+  return (sold.getTime() - bought.getTime()) / DAY_MS >= 365
+    ? "overOneYear"
+    : "underOneYear";
+}
+
+/**
+ * The first day on which shares bought on `bought` count as held over one
+ * year (by holdingPeriodBetween, so it agrees with how sells are judged).
+ */
+export function oneYearMark(bought: Date): Date {
+  const d = new Date(
+    bought.getFullYear(),
+    bought.getMonth(),
+    bought.getDate() + 365
+  );
+  while (holdingPeriodBetween(bought, d) === "underOneYear") {
+    d.setDate(d.getDate() + 1);
+  }
+  return d;
+}
+
+/** Shares from one purchase that are still held. */
+export interface OpenPurchase {
+  date: Date;
+  shares: number;
+}
+
 export interface SellMatch {
   tx: SellTransaction;
   /** Shares actually matched against the position (less than tx.shares when overselling). */
@@ -35,6 +68,11 @@ export interface AverageCostMatch {
   cost: number;
   /** One entry per sell, in date order. */
   sells: SellMatch[];
+  /**
+   * Purchases whose shares are still held (sells consume the oldest first),
+   * oldest first. Empty when nothing is held.
+   */
+  openPurchases: OpenPurchase[];
 }
 
 /**
@@ -54,7 +92,7 @@ export function matchAverageCost(
 
   let shares = 0;
   let cost = 0;
-  const purchases: { date: Date; shares: number }[] = [];
+  const purchases: OpenPurchase[] = [];
   const sells: SellMatch[] = [];
 
   for (const tx of sorted) {
@@ -68,9 +106,7 @@ export function matchAverageCost(
     const sellDate = parseDate(tx.date);
     const oldest = purchases[0];
     const holdingPeriod: HoldingPeriod | null = oldest
-      ? (sellDate.getTime() - oldest.date.getTime()) / DAY_MS >= 365
-        ? "overOneYear"
-        : "underOneYear"
+      ? holdingPeriodBetween(oldest.date, sellDate)
       : null;
 
     const matchedShares = Math.min(tx.shares, shares);
@@ -96,7 +132,12 @@ export function matchAverageCost(
     sells.push({ tx, matchedShares, costBasis, holdingPeriod });
   }
 
-  return { shares, cost, sells };
+  return {
+    shares,
+    cost,
+    sells,
+    openPurchases: purchases.map((p) => ({ date: p.date, shares: p.shares })),
+  };
 }
 
 export interface CostBasisResult {

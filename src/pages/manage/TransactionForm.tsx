@@ -1,6 +1,7 @@
 import {
   useId,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -8,8 +9,12 @@ import {
 import { CURRENCY_SYMBOLS } from "../../types";
 import { currencyLabel } from "../../utils/currency";
 import type { RawPortfolio, RawTransaction } from "../../data/rawPortfolio";
+import { defaultClassification } from "../../data/industry";
+import { lookupClassification } from "../../api/marketData";
 import {
+  classificationOptions,
   feeLabel,
+  isBuyType,
   isSecurityType,
   noteOptions,
   rawFromForm,
@@ -109,9 +114,18 @@ export default function TransactionForm({
     () => noteOptions(raw, values.type),
     [raw, values.type]
   );
+  const classes = useMemo(() => classificationOptions(raw), [raw]);
+  const industryOptions =
+    classes.industries.get(values.sector.trim()) ??
+    [...new Set([...classes.industries.values()].flat())].sort((a, b) =>
+      a.localeCompare(b)
+    );
+  const [lookup, setLookup] = useState<"idle" | "busy" | "notFound">("idle");
+  const lookupRequest = useRef(0);
   const account = raw.accounts.find((a) => a.account_name === values.account);
   const security = isSecurityType(values.type);
   const bonus = values.type === "Bonus";
+  const buy = isBuyType(values.type);
 
   /** Applies a change and refreshes the suggested note. */
   const update = (
@@ -129,18 +143,59 @@ export default function TransactionForm({
     setValues((v) => ({ ...v, note }));
   };
 
-  // Picking a known symbol fills in its details if they are still empty.
+  // Picking a known symbol fills in its details. A detail follows the symbol
+  // while it is empty or still what the previous symbol filled in; one the
+  // user typed is kept. Sector and industry come from the symbol's buys in
+  // the file, or the fixed labels for crypto and ETFs; "Look up" asks Yahoo
+  // for the rest.
   const onSymbol = (symbol: string) => {
-    const info = directory.get(symbol.trim().toUpperCase());
-    update((v) => ({
+    lookupRequest.current++;
+    setLookup("idle");
+    update((v) => {
+      const prevSymbol = v.symbol.trim().toUpperCase();
+      const nextSymbol = symbol.trim().toUpperCase();
+      const prev = directory.get(prevSymbol);
+      const next = directory.get(nextSymbol);
+      const follow = (current: string, was?: string, now?: string) =>
+        current === "" || current === (was ?? "") ? (now ?? "") : current;
+      const name = follow(v.name, prev?.name, next?.name);
+      const prevClass =
+        prev?.sector !== undefined
+          ? prev
+          : defaultClassification(prevSymbol, v.name);
+      const nextClass =
+        next?.sector !== undefined
+          ? next
+          : defaultClassification(nextSymbol, name);
+      return {
+        ...v,
+        symbol,
+        name,
+        country: follow(v.country, prev?.country, next?.country),
+        isin: follow(v.isin, prev?.isin, next?.isin),
+        sector: follow(v.sector, prevClass?.sector, nextClass?.sector),
+        industry: follow(v.industry, prevClass?.industry, nextClass?.industry),
+        ...(next && { currency: next.currency }),
+      };
+    });
+  };
+
+  /** Fills sector and industry (and an empty name) from Yahoo. */
+  const onLookup = async () => {
+    const symbol = values.symbol.trim().toUpperCase();
+    if (!symbol) return;
+    const request = ++lookupRequest.current;
+    setLookup("busy");
+    const found = await lookupClassification(symbol);
+    // Ignore the answer if the symbol changed meanwhile.
+    if (request !== lookupRequest.current) return;
+    setLookup(found ? "idle" : "notFound");
+    if (!found) return;
+    setValues((v) => ({
       ...v,
-      symbol,
-      ...(info && {
-        name: v.name || info.name,
-        currency: info.currency,
-        country: v.country || (info.country ?? ""),
-        isin: v.isin || (info.isin ?? ""),
-      }),
+      sector: found.sector,
+      industry: found.industry,
+      name: v.name.trim() ? v.name : (found.name ?? v.name),
     }));
   };
 
@@ -170,7 +225,27 @@ export default function TransactionForm({
           <select
             id={id("type")}
             value={values.type}
-            onChange={(e) => set("type", e.target.value as FormType)}
+            onChange={(e) => {
+              const type = e.target.value as FormType;
+              // Turning into a buy: take the symbol's known classification.
+              update((v) => {
+                if (!isBuyType(type) || v.sector || v.industry) {
+                  return { ...v, type };
+                }
+                const sym = v.symbol.trim().toUpperCase();
+                const known = directory.get(sym);
+                const c =
+                  known?.sector !== undefined
+                    ? known
+                    : defaultClassification(sym, v.name);
+                return {
+                  ...v,
+                  type,
+                  sector: c?.sector ?? "",
+                  industry: c?.industry ?? "",
+                };
+              });
+            }}
             className={inputClass}
           >
             {TYPES.map(([t, label]) => (
@@ -357,6 +432,69 @@ export default function TransactionForm({
               className={inputClass}
             />
           </Field>
+        )}
+        {buy && (
+          <>
+            <Field
+              id={id("sector")}
+              label="Sector"
+              error={errors.sector}
+              hint={
+                values.symbol.trim()
+                  ? `Applies to every buy of ${values.symbol.trim().toUpperCase()}`
+                  : undefined
+              }
+            >
+              <div className="flex gap-2">
+                <input
+                  id={id("sector")}
+                  list={id("sectors")}
+                  value={values.sector}
+                  onChange={(e) => set("sector", e.target.value)}
+                  aria-invalid={invalid("sector")}
+                  aria-describedby={describedBy("sector")}
+                  className={inputClass}
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  onClick={onLookup}
+                  disabled={!values.symbol.trim() || lookup === "busy"}
+                  title="Fill in the sector and industry from Yahoo Finance"
+                  className="shrink-0 px-3 text-xs rounded-lg bg-white/5 text-muted hover:text-white disabled:opacity-50"
+                >
+                  {lookup === "busy" ? "Looking up…" : "Look up"}
+                </button>
+              </div>
+              <datalist id={id("sectors")}>
+                {classes.sectors.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+              {lookup === "notFound" && (
+                <p role="status" className="text-xs text-amber-400 mt-1">
+                  Not found, enter it manually.
+                </p>
+              )}
+            </Field>
+            <Field id={id("industry")} label="Industry" error={errors.industry}>
+              <input
+                id={id("industry")}
+                list={id("industries")}
+                value={values.industry}
+                onChange={(e) => set("industry", e.target.value)}
+                aria-invalid={invalid("industry")}
+                aria-describedby={describedBy("industry")}
+                className={inputClass}
+                autoComplete="off"
+              />
+              <datalist id={id("industries")}>
+                {industryOptions.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </Field>
+          </>
         )}
         <div className="sm:col-span-2">
           <Field

@@ -134,3 +134,22 @@ describe("TransactionsPage dividend commission", () => {
     expect(cells[8]).toBe("RON 98.50"); // 100 x 1 - 1.5
   });
 });
+
+describe("TransactionsPage sector filter", () => {
+  it("keeps a sector's buys, sells and dividends, dropping interest", async () => {
+    const user = userEvent.setup();
+    renderWithPortfolio(<TransactionsPage />);
+    const select = screen.getByRole("combobox", { name: "Filter by sector" });
+    // AAA buy x2 and dividend, CCC buy.
+    await user.selectOptions(select, "Technology");
+    expect(rows()).toHaveLength(4);
+    // DDD's buy and the sell that closed it.
+    await user.selectOptions(select, "Healthcare");
+    expect(
+      rows().map((r) => within(r).getAllByRole("cell")[1]!.textContent)
+    ).toEqual(expect.arrayContaining(["Buy", "Sell"]));
+    expect(rows()).toHaveLength(2);
+    await user.selectOptions(select, "All Sectors");
+    expect(rows()).toHaveLength(9);
+  });
+});

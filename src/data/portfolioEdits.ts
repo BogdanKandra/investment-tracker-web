@@ -1,7 +1,8 @@
 import type { RawAccount, RawPortfolio, RawTransaction } from "./rawPortfolio";
-import type { PortfolioData } from "../types";
+import type { InvestmentPlan, PortfolioData } from "../types";
 import { parseDate } from "../utils/dates";
 import { validatePortfolio } from "./validatePortfolio";
+import { targetsAddUp, targetsSum } from "./investmentPlan";
 
 /**
  * Edits on the raw portfolio file. Each function returns a new portfolio and
@@ -51,6 +52,35 @@ function insertByDate(
   return [...list.slice(0, at), tx, ...list.slice(at)];
 }
 
+/**
+ * Sector and industry belong to the company, not the trade: a Buy's
+ * classification is copied to every other Buy of its symbol, in every
+ * account, so a reclassification is a single edit.
+ */
+function syncClassification(p: RawPortfolio, tx: RawTransaction): RawPortfolio {
+  const { symbol, sector, industry } = tx;
+  if (tx.type !== "Buy" || !symbol || !sector || !industry) return p;
+  let changed = false;
+  const accounts = p.accounts.map((a) => {
+    let touched = false;
+    const transactions = a.transactions.map((t) => {
+      if (
+        t.type !== "Buy" ||
+        t.symbol !== symbol ||
+        (t.sector === sector && t.industry === industry)
+      ) {
+        return t;
+      }
+      touched = true;
+      return { ...t, sector, industry };
+    });
+    if (!touched) return a;
+    changed = true;
+    return { ...a, transactions };
+  });
+  return changed ? { ...p, accounts } : p;
+}
+
 export function addTransaction(
   p: RawPortfolio,
   accountName: string,
@@ -58,10 +88,13 @@ export function addTransaction(
 ): RawPortfolio {
   const i = findAccount(p, accountName);
   const account = p.accounts[i]!;
-  return withAccount(p, i, {
-    ...account,
-    transactions: insertByDate(account.transactions, tx),
-  });
+  return syncClassification(
+    withAccount(p, i, {
+      ...account,
+      transactions: insertByDate(account.transactions, tx),
+    }),
+    tx
+  );
 }
 
 export function deleteTransaction(
@@ -172,6 +205,82 @@ export function deleteAccount(p: RawPortfolio, name: string): RawPortfolio {
     );
   }
   return { ...p, accounts: p.accounts.filter((_, j) => j !== i) };
+}
+
+/**
+ * Sets a top-level key, keeping the file's key order: replaced in place if
+ * present, otherwise inserted right after `after` (or at the end).
+ */
+function withTopLevelKey(
+  p: RawPortfolio,
+  key: string,
+  value: unknown,
+  after: string
+): RawPortfolio {
+  if (key in p) return { ...p, [key]: value };
+  const entries: [string, unknown][] = [];
+  let inserted = false;
+  for (const [k, v] of Object.entries(p)) {
+    entries.push([k, v]);
+    if (k === after) {
+      entries.push([key, value]);
+      inserted = true;
+    }
+  }
+  if (!inserted) entries.push([key, value]);
+  return Object.fromEntries(entries) as RawPortfolio;
+}
+
+/** Saves the investment plan settings; fields left undefined are dropped. */
+export function setInvestmentPlan(
+  p: RawPortfolio,
+  plan: InvestmentPlan
+): RawPortfolio {
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(plan)) {
+    if (v === undefined) continue;
+    if (typeof v === "number" && (!Number.isFinite(v) || v < 0)) {
+      throw new PortfolioEditError(
+        `${k.replace(/_/g, " ")} must be a number of 0 or more.`
+      );
+    }
+    clean[k] = v;
+  }
+  return withTopLevelKey(
+    p,
+    "investment_plan",
+    clean,
+    "target_asset_class_distribution"
+  );
+}
+
+/** Replaces the target allocation, which must add up to 100%. */
+export function setTargetDistribution(
+  p: RawPortfolio,
+  targets: Record<string, number>
+): RawPortfolio {
+  const entries = Object.entries(targets);
+  if (entries.length === 0) {
+    throw new PortfolioEditError("Set a target for at least one class.");
+  }
+  for (const [name, v] of entries) {
+    if (!name.trim()) throw new PortfolioEditError("Class names are required.");
+    if (!Number.isFinite(v) || v < 0 || v > 100) {
+      throw new PortfolioEditError(
+        `The target for ${name} must be between 0 and 100.`
+      );
+    }
+  }
+  if (!targetsAddUp(targets)) {
+    const sum = Math.round(targetsSum(targets) * 100) / 100;
+    throw new PortfolioEditError(`Targets must add up to 100% (now ${sum}%).`);
+  }
+  return withTopLevelKey(
+    p,
+    "target_asset_class_distribution",
+    { ...targets },
+    "w_8ben_renewed_at"
+  );
 }
 
 /**

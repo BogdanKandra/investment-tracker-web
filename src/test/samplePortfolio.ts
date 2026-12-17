@@ -1,6 +1,12 @@
 import type { PortfolioData } from "../types";
 import { account, buy, dividend, interest, portfolio, sell } from "./fixtures";
 
+/** Sectors and industries of the sample securities. */
+const ALPHA = { sector: "Technology", industry: "Software—Application" };
+const GAMMA = { sector: "Technology", industry: "Semiconductors" };
+const BETA = { sector: "Industrials", industry: "Aerospace & Defense" };
+const DELTA = { sector: "Healthcare", industry: "Biotechnology" };
+
 /**
  * A small two-account portfolio used by the page tests. Values are chosen to
  * be easy to check by hand; prices served by mockFetch (SAMPLE_PRICES) are:
@@ -15,6 +21,9 @@ import { account, buy, dividend, interest, portfolio, sell } from "./fixtures";
  *   BBB: buy 20 @ 50 (+2 commission) on 05-02-2025
  *   CCC: buy 3 @ 10 on 06-02-2025
  *   BBB dividend 20 sh x €1, tax €0.5 on 20-06-2025
+ *
+ * Sectors: AAA and CCC Technology (different industries), BBB Industrials,
+ * DDD Healthcare.
  */
 export const samplePortfolio: PortfolioData = portfolio(
   [
@@ -24,9 +33,10 @@ export const samplePortfolio: PortfolioData = portfolio(
         buy("10-01-2024", "AAA", 10, 100, {
           name: "Alpha Corp",
           commission: 1,
+          ...ALPHA,
         }),
-        buy("01-02-2024", "DDD", 4, 50, { name: "Delta Inc" }),
-        buy("10-06-2024", "AAA", 5, 120, { name: "Alpha Corp" }),
+        buy("01-02-2024", "DDD", 4, 50, { name: "Delta Inc", ...DELTA }),
+        buy("10-06-2024", "AAA", 5, 120, { name: "Alpha Corp", ...ALPHA }),
         sell("01-03-2025", "DDD", 4, 75, { name: "Delta Inc", tax: 3 }),
         dividend("15-03-2025", "AAA", 15, 2, {
           name: "Alpha Corp",
@@ -45,8 +55,13 @@ export const samplePortfolio: PortfolioData = portfolio(
           name: "Beta SE",
           currency: "€",
           commission: 2,
+          ...BETA,
         }),
-        buy("06-02-2025", "CCC", 3, 10, { name: "Gamma AG", currency: "€" }),
+        buy("06-02-2025", "CCC", 3, 10, {
+          name: "Gamma AG",
+          currency: "€",
+          ...GAMMA,
+        }),
         dividend("20-06-2025", "BBB", 20, 1, {
           name: "Beta SE",
           currency: "€",

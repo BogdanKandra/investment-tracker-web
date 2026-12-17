@@ -24,26 +24,11 @@ import { getCurrentHoldings as getPerAccountHoldings } from "../data/holdingAggr
 import { dividendNet, type Transaction, type CurrencySymbol } from "../types";
 import { useTableSort } from "../hooks/useTableSort";
 import SortableTh from "../components/common/SortableTh";
-
-function getAssetClass(holding: {
-  symbol: string;
-  name: string;
-  transactions: Transaction[];
-}): string {
-  const { symbol, name } = holding;
-
-  if (/^[A-Z]+-[A-Z]{3}$/.test(symbol)) return "Crypto";
-
-  const upper = (name + " " + symbol).toUpperCase();
-  if (upper.includes("ETF")) return "ETF";
-
-  const country = holding.transactions.find((t) => t.country)?.country;
-  if (country && country !== "USA") return "International Stocks";
-
-  if (symbol.includes(".")) return "International Stocks";
-
-  return "US Stocks";
-}
+import { getAssetClass } from "../data/assetClass";
+import { classificationOf } from "../data/industry";
+import DistributionPieChart, {
+  type DistributionSlice,
+} from "../components/charts/DistributionPieChart";
 
 const TOOLTIP_STYLE = {
   contentStyle: {
@@ -202,6 +187,25 @@ export default function DashboardPage() {
       ([name, value]) => ({ name, value })
     );
   }, [portfolio.target_asset_class_distribution]);
+
+  /* ── Sector and industry allocation (securities only) ── */
+
+  const classified = useMemo(() => {
+    const sectors: DistributionSlice[] = [];
+    const industries: DistributionSlice[] = [];
+    for (const h of holdingsWithPnL) {
+      const value = convertCurrency(
+        h.value,
+        h.currency,
+        displayCurrency,
+        rates
+      );
+      const { sector, industry } = classificationOf(h);
+      sectors.push({ name: sector, value });
+      industries.push({ name: industry, value });
+    }
+    return { sectors, industries };
+  }, [holdingsWithPnL, displayCurrency, rates]);
 
   /* ── Account breakdown ── */
 
@@ -471,6 +475,30 @@ export default function DashboardPage() {
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+
+      {/* Sector + Industry allocation */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <div className="bg-card rounded-xl p-5 border border-white/5">
+          <h2 className="text-lg font-semibold text-white mb-4">
+            Sector Allocation
+          </h2>
+          <DistributionPieChart
+            slices={classified.sectors}
+            displayCurrency={displayCurrency}
+            emptyText="No current holdings"
+          />
+        </div>
+        <div className="bg-card rounded-xl p-5 border border-white/5">
+          <h2 className="text-lg font-semibold text-white mb-4">
+            Industry Allocation
+          </h2>
+          <DistributionPieChart
+            slices={classified.industries}
+            displayCurrency={displayCurrency}
+            emptyText="No current holdings"
+          />
         </div>
       </div>
 

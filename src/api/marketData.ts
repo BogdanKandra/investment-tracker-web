@@ -1,5 +1,10 @@
 import type { CurrencySymbol, OhlcData, TimeRange } from "../types";
 import { timeRangeToDays, toIsoDate } from "../utils/dates";
+import {
+  classifyFromSearch,
+  yahooSearchPath,
+  type SearchMatch,
+} from "../data/industry";
 
 /**
  * Same-origin path proxied by Vite to query1.finance.yahoo.com (avoids CORS).
@@ -208,4 +213,21 @@ export async function fetchBenchmarkCloses(
   }
 
   return null;
+}
+
+/**
+ * Sector and industry of a symbol from Yahoo's search (through the dev
+ * proxy), plus its name when Yahoo has one. Null when Yahoo doesn't know the
+ * symbol or the request fails.
+ */
+export async function lookupClassification(
+  symbol: string
+): Promise<SearchMatch | null> {
+  try {
+    const res = await fetch(`/api/yahoo${yahooSearchPath(symbol)}`);
+    if (!res.ok) return null;
+    return classifyFromSearch(await res.json(), symbol);
+  } catch {
+    return null;
+  }
 }

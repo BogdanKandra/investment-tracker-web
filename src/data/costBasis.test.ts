@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeCostBasis, matchAverageCost } from "./costBasis";
+import {
+  computeCostBasis,
+  holdingPeriodBetween,
+  matchAverageCost,
+  oneYearMark,
+} from "./costBasis";
 import { buy, dividend, sell } from "../test/fixtures";
 
 describe("computeCostBasis", () => {
@@ -141,5 +146,52 @@ describe("bonus shares (Buy at price 0)", () => {
   it("lowers the average cost while they are held", () => {
     const r = computeCostBasis(txs.slice(0, 2));
     expect(r.averageCost).toBeCloseTo((170 * 29) / 202, 9);
+  });
+});
+
+describe("open purchases and the one-year mark", () => {
+  it("keeps the purchases still held after a sell, oldest first", () => {
+    const { openPurchases } = matchAverageCost([
+      buy("01-01-2024", "AAA", 10, 100),
+      buy("01-06-2024", "AAA", 5, 120),
+      sell("01-09-2024", "AAA", 12, 130),
+    ]);
+    expect(openPurchases).toEqual([
+      { date: new Date(2024, 5, 1), shares: 3 },
+    ]);
+  });
+
+  it("starts over after the position is closed and bought again", () => {
+    const { openPurchases } = matchAverageCost([
+      buy("01-01-2024", "AAA", 10, 100),
+      sell("01-02-2024", "AAA", 10, 110),
+      buy("01-03-2025", "AAA", 2, 90),
+    ]);
+    expect(openPurchases).toEqual([
+      { date: new Date(2025, 2, 1), shares: 2 },
+    ]);
+  });
+
+  it("is empty when nothing is held", () => {
+    expect(matchAverageCost([]).openPurchases).toEqual([]);
+  });
+
+  it("counts a holding as over a year from 365 days on", () => {
+    const bought = new Date(2025, 0, 10);
+    expect(holdingPeriodBetween(bought, new Date(2026, 0, 9))).toBe(
+      "underOneYear"
+    ); // 364 days
+    expect(holdingPeriodBetween(bought, new Date(2026, 0, 10))).toBe(
+      "overOneYear"
+    ); // 365 days
+    expect(holdingPeriodBetween(bought, new Date(2026, 0, 11))).toBe(
+      "overOneYear"
+    );
+  });
+
+  it("finds the first day over a year, across a leap day", () => {
+    // 2024 is a leap year: 365 days after 01-01-2024 is 31-12-2024.
+    expect(oneYearMark(new Date(2024, 0, 1))).toEqual(new Date(2024, 11, 31));
+    expect(oneYearMark(new Date(2025, 0, 10))).toEqual(new Date(2026, 0, 10));
   });
 });

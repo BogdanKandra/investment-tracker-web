@@ -16,6 +16,7 @@
     "check": "tsc -b && eslint . && prettier --check . && vitest run && vite build",
     "preview": "vite preview",
     "populate-countries": "tsx scripts/populate-countries.ts",
+    "populate-industries": "tsx scripts/populate-industries.ts",
     "update-bnr-rates": "tsx scripts/update-bnr-rates.ts"
   },
   "dependencies": {

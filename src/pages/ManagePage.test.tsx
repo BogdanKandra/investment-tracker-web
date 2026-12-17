@@ -82,12 +82,41 @@ describe("ManagePage", () => {
       fee: 1,
       note: "Accumulation", // usd_broker already holds AAA
       country: "USA",
+      // Prefilled from AAA's earlier buys.
+      sector: "Technology",
+      industry: "Software—Application",
     });
     expect(saves[0]!.updated_at).toBe("30-11-2026");
     expect(screen.getByRole("status")).toHaveTextContent(
       "Added Buy AAA on 30 Nov 2026."
     );
     expect(screen.queryByRole("form", { name: "Add transaction" })).toBeNull();
+  });
+
+  it("updates prefilled details when the symbol changes, keeping typed ones", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    const symbol = f.getByLabelText("Symbol");
+    const name = f.getByLabelText("Name");
+    await user.type(symbol, "AAA");
+    expect(name).toHaveValue("Alpha Corp");
+
+    // Another known symbol replaces the prefilled name and currency.
+    await user.clear(symbol);
+    await user.type(symbol, "BBB");
+    expect(name).toHaveValue("Beta SE");
+    expect(f.getByLabelText("Currency")).toHaveValue("€");
+
+    // An unknown symbol clears what the previous one filled in.
+    await user.type(symbol, "X");
+    expect(name).toHaveValue("");
+
+    // A name the user typed stays when the symbol changes.
+    await user.type(name, "My name");
+    await user.clear(symbol);
+    await user.type(symbol, "AAA");
+    expect(name).toHaveValue("My name");
   });
 
   it("adds Interest with an amount instead of security fields", async () => {
@@ -555,5 +584,108 @@ describe("ManagePage bonus shares", () => {
     expect(within(form("Edit transaction")).getByLabelText("Type")).toHaveValue(
       "Bonus"
     );
+  });
+});
+
+describe("ManagePage sector and industry", () => {
+  /** Answers Yahoo searches for NEWCO; everything else is not found. */
+  function stubSearch() {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (
+        url.includes("/api/yahoo/v1/finance/search") &&
+        url.includes("NEWCO")
+      ) {
+        return new Response(
+          JSON.stringify({
+            quotes: [
+              {
+                symbol: "NEWCO",
+                quoteType: "EQUITY",
+                longname: "NewCo Inc.",
+                sector: "Technology",
+                industry: "Semiconductors",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ quotes: [] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for them on buys only", async () => {
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.type(f.getByLabelText("Symbol"), "NEWCO");
+    await user.type(f.getByLabelText("Shares"), "1");
+    await user.type(f.getByLabelText("Price"), "10");
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(saves).toHaveLength(0);
+    expect(f.getByText("Sector is required.")).toBeVisible();
+    expect(f.getByText("Industry is required.")).toBeVisible();
+
+    await user.selectOptions(f.getByLabelText("Type"), "Sell");
+    expect(f.queryByLabelText("Sector")).toBeNull();
+    expect(f.queryByLabelText("Industry")).toBeNull();
+  });
+
+  it("prefills them from the symbol's buys, or fixed labels for crypto", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    const symbol = f.getByLabelText("Symbol");
+    await user.type(symbol, "BBB");
+    expect(f.getByLabelText("Sector")).toHaveValue("Industrials");
+    expect(f.getByLabelText("Industry")).toHaveValue("Aerospace & Defense");
+    expect(f.getByText("Applies to every buy of BBB")).toBeVisible();
+
+    await user.clear(symbol);
+    await user.type(symbol, "BTC-EUR");
+    expect(f.getByLabelText("Sector")).toHaveValue("Cryptocurrency");
+    expect(f.getByLabelText("Industry")).toHaveValue("Cryptocurrency");
+  });
+
+  it("looks them up on request, with the name when empty", async () => {
+    const fetch = stubSearch();
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.type(f.getByLabelText("Symbol"), "NEWCO");
+    // Nothing is fetched until asked.
+    expect(fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/finance/search")
+    );
+    await user.click(f.getByRole("button", { name: "Look up" }));
+    expect(await f.findByDisplayValue("Semiconductors")).toBeVisible();
+    expect(f.getByLabelText("Sector")).toHaveValue("Technology");
+    expect(f.getByLabelText("Name")).toHaveValue("NewCo Inc.");
+
+    await user.type(f.getByLabelText("Shares"), "1");
+    await user.type(f.getByLabelText("Price"), "10");
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(last(usd(saves[0]!))).toMatchObject({
+      symbol: "NEWCO",
+      sector: "Technology",
+      industry: "Semiconductors",
+    });
+  });
+
+  it("says so when the lookup finds nothing", async () => {
+    stubSearch();
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.type(f.getByLabelText("Symbol"), "ZZZZ");
+    await user.click(f.getByRole("button", { name: "Look up" }));
+    expect(await f.findByText("Not found, enter it manually.")).toBeVisible();
+    expect(f.getByLabelText("Sector")).toHaveValue("");
   });
 });

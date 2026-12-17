@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useCallback, useState, useMemo } from "react";
 import { usePortfolio } from "../context/usePortfolio";
 import AccountSelect from "../components/common/AccountSelect";
 import CurrencySelect from "../components/common/CurrencySelect";
@@ -7,9 +7,20 @@ import HoldingsList from "../components/holdings/HoldingsList";
 import FormerHoldings from "../components/holdings/FormerHoldings";
 import PriceChart from "../components/charts/PriceChart";
 import HoldingsPieChart from "../components/charts/HoldingsPieChart";
+import DistributionPieChart from "../components/charts/DistributionPieChart";
+import SectorSelect from "../components/common/SectorSelect";
+import ToggleGroup from "../components/common/ToggleGroup";
+import { classificationOf, sortedUnique } from "../data/industry";
 import { useCurrentPrices } from "../hooks/useCurrentPrices";
 import { convertCurrency } from "../utils/currency";
-import type { TimeRange } from "../types";
+import type { Holding, TimeRange } from "../types";
+
+type PieView = "holding" | "sector" | "industry";
+const PIE_VIEWS: ReadonlyArray<{ value: PieView; label: string }> = [
+  { value: "holding", label: "By holding" },
+  { value: "sector", label: "By sector" },
+  { value: "industry", label: "By industry" },
+];
 
 const HOLDINGS_TIME_RANGES: TimeRange[] = [
   "1D",
@@ -29,11 +40,36 @@ const HOLDINGS_TIME_RANGES: TimeRange[] = [
 export default function HoldingsPage() {
   const {
     filteredAccounts,
-    currentHoldings,
-    formerHoldings,
+    currentHoldings: allCurrent,
+    formerHoldings: allFormer,
     displayCurrency,
     rates,
   } = usePortfolio();
+
+  // Sector filter: narrows the lists and the pie.
+  const [sector, setSector] = useState<string | undefined>(undefined);
+  const [pieView, setPieView] = useState<PieView>("holding");
+  const sectors = useMemo(
+    () =>
+      sortedUnique(
+        [...allCurrent, ...allFormer].map((h) => classificationOf(h).sector)
+      ),
+    [allCurrent, allFormer]
+  );
+  const activeSector = sector && sectors.includes(sector) ? sector : undefined;
+  const inSector = useCallback(
+    (h: Holding) =>
+      !activeSector || classificationOf(h).sector === activeSector,
+    [activeSector]
+  );
+  const currentHoldings = useMemo(
+    () => allCurrent.filter(inSector),
+    [allCurrent, inSector]
+  );
+  const formerHoldings = useMemo(
+    () => allFormer.filter(inSector),
+    [allFormer, inSector]
+  );
 
   const totalCash = useMemo(
     () =>
@@ -48,10 +84,10 @@ export default function HoldingsPage() {
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const allSymbols = useMemo(() => {
     const set = new Set<string>();
-    for (const h of currentHoldings) set.add(h.symbol);
-    for (const h of formerHoldings) set.add(h.symbol);
+    for (const h of allCurrent) set.add(h.symbol);
+    for (const h of allFormer) set.add(h.symbol);
     return Array.from(set);
-  }, [currentHoldings, formerHoldings]);
+  }, [allCurrent, allFormer]);
   const { prices, loading, missing } = useCurrentPrices(allSymbols);
   // Former holdings have no shares, so a missing price only matters for
   // current ones (they would be valued at cost).
@@ -75,7 +111,12 @@ export default function HoldingsPage() {
       <div className="lg:w-[55%] shrink-0 overflow-y-auto min-h-0">
         <div className="flex items-center justify-between mb-4">
           <h1 className="text-2xl font-bold text-white">Holdings</h1>
-          <div className="flex gap-3">
+          <div className="flex gap-3 flex-wrap justify-end">
+            <SectorSelect
+              sectors={sectors}
+              value={activeSector}
+              onChange={setSector}
+            />
             <AccountSelect />
             <CurrencySelect />
           </div>
@@ -91,6 +132,7 @@ export default function HoldingsPage() {
           onSelect={setSelectedSymbol}
           totalCash={totalCash}
           pricesLoading={loading}
+          hideCash={activeSector !== undefined}
         />
 
         <FormerHoldings
@@ -124,12 +166,36 @@ export default function HoldingsPage() {
         )}
 
         <div className="bg-card rounded-xl p-5 border border-white/5">
-          <HoldingsPieChart
-            holdings={currentHoldings}
-            prices={prices}
-            displayCurrency={displayCurrency}
-            rates={rates}
-          />
+          <div className="flex justify-center mb-3">
+            <ToggleGroup
+              label="Allocation view"
+              options={PIE_VIEWS}
+              value={pieView}
+              onChange={setPieView}
+            />
+          </div>
+          {pieView === "holding" ? (
+            <HoldingsPieChart
+              holdings={currentHoldings}
+              prices={prices}
+              displayCurrency={displayCurrency}
+              rates={rates}
+            />
+          ) : (
+            <DistributionPieChart
+              slices={currentHoldings.map((h) => ({
+                name: classificationOf(h)[pieView],
+                value: convertCurrency(
+                  h.totalShares * (prices.get(h.symbol) ?? h.averageCost),
+                  h.currency,
+                  displayCurrency,
+                  rates
+                ),
+              }))}
+              displayCurrency={displayCurrency}
+              emptyText="No current holdings"
+            />
+          )}
         </div>
       </div>
     </div>

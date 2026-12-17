@@ -32,6 +32,8 @@ export interface TransactionFormValues {
   note: string;
   country: string;
   isin: string;
+  sector: string;
+  industry: string;
 }
 
 export type FormErrors = Partial<Record<keyof TransactionFormValues, string>>;
@@ -49,9 +51,14 @@ const KNOWN_KEYS = new Set([
   "note",
   "country",
   "isin",
+  "sector",
+  "industry",
 ]);
 
 export const isSecurityType = (t: FormType) => t !== "Interest";
+
+/** Types stored as a Buy, which carry the sector and industry. */
+export const isBuyType = (t: FormType) => t === "Buy" || t === "Bonus";
 
 /** DD-MM-YYYY (file) -> YYYY-MM-DD (date input). */
 export function toInputDate(ddMmYyyy: string): string {
@@ -97,6 +104,8 @@ export function emptyForm(
     note: "",
     country: "",
     isin: "",
+    sector: "",
+    industry: "",
   };
 }
 
@@ -119,6 +128,8 @@ export function formFromRaw(
     note: str(tx.note),
     country: str(tx.country),
     isin: str(tx.isin),
+    sector: str(tx.sector),
+    industry: str(tx.industry),
   };
 }
 
@@ -202,6 +213,14 @@ export function rawFromForm(
     };
   }
   if (f.country.trim()) core.country = f.country.trim();
+  if (isBuyType(f.type)) {
+    const sector = f.sector.trim();
+    const industry = f.industry.trim();
+    if (!sector) errors.sector = "Sector is required.";
+    if (!industry) errors.industry = "Industry is required.";
+    core.sector = sector;
+    core.industry = industry;
+  }
   if (isSecurityType(f.type) && f.isin.trim()) {
     core.isin = f.isin.trim().toUpperCase();
   }
@@ -321,21 +340,57 @@ export interface SymbolInfo {
   currency: CurrencySymbol;
   country?: string;
   isin?: string;
+  sector?: string;
+  industry?: string;
 }
 
-/** Latest known name/currency/country/ISIN per symbol, to prefill the form. */
+/**
+ * Latest known name/currency/country/ISIN per symbol, and the sector and
+ * industry of its latest Buy (other types don't carry them), to prefill the
+ * form.
+ */
 export function symbolDirectory(p: RawPortfolio): Map<string, SymbolInfo> {
   const map = new Map<string, SymbolInfo>();
   for (const a of p.accounts) {
     for (const t of a.transactions) {
       if (!t.symbol) continue;
+      const prev = map.get(t.symbol);
+      const sector = t.type === "Buy" && t.sector ? t.sector : prev?.sector;
+      const industry =
+        t.type === "Buy" && t.industry ? t.industry : prev?.industry;
       map.set(t.symbol, {
         name: t.name ?? t.symbol,
         currency: t.currency,
         ...(t.country !== undefined && { country: t.country }),
         ...(t.isin !== undefined && { isin: t.isin }),
+        ...(sector !== undefined && { sector }),
+        ...(industry !== undefined && { industry }),
       });
     }
   }
   return map;
+}
+
+/** Sectors used in the file, and the industries used with each, sorted. */
+export function classificationOptions(p: RawPortfolio): {
+  sectors: string[];
+  industries: Map<string, string[]>;
+} {
+  const bySector = new Map<string, Set<string>>();
+  for (const a of p.accounts) {
+    for (const t of a.transactions) {
+      if (t.type !== "Buy" || !t.sector) continue;
+      const set = bySector.get(t.sector) ?? new Set<string>();
+      if (t.industry) set.add(t.industry);
+      bySector.set(t.sector, set);
+    }
+  }
+  const sort = (xs: Iterable<string>) =>
+    [...xs].sort((a, b) => a.localeCompare(b));
+  return {
+    sectors: sort(bySector.keys()),
+    industries: new Map(
+      [...bySector].map(([s, set]) => [s, sort(set)] as const)
+    ),
+  };
 }

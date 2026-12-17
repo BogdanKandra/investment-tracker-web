@@ -46,9 +46,68 @@ accounts that have no transactions.
   transactions; update them in the account settings.
 - In dev, the app reads the file through the API, so after editing the JSON
   by hand, reload the page to see the change.
+- A Buy needs a **sector** and an **industry**. Picking a symbol you already
+  hold fills them in from its earlier buys (crypto and ETFs get fixed labels),
+  and **Look up** fetches them from Yahoo Finance for a new one. Changing them
+  on one buy changes them on every buy of that symbol.
 - Saved files use the same layout as before (4-space indent, the file's line
   endings). The first save writes numbers in their shortest form (`1.50`
   becomes `1.5`); the values don't change.
+
+## Insights
+
+The **Insights** page (`/insights`) turns the portfolio into an investment
+plan and a few analyses. Like the other pages it follows the account and
+currency selectors; with one account selected, the plan works on that
+account's holdings and cash alone.
+
+- **Plan settings**: the contribution (e.g. monthly) and its currency, the
+  drift band, and the concentration limits, plus an editor for the target
+  allocation (it must add up to 100%). Changes apply to the page right away
+  so you can try them out; **Save** writes them to `investment_plan` and
+  `target_asset_class_distribution` through the same API as the Manage page
+  (validated, with a backup). Without the dev server the page is read-only
+  and changes last for the visit.
+- **Investment plan**, in three modes:
+  - **Contribute only**: where to put new money, and cash above its own
+    target band, without selling. Classes further than the drift band from
+    target get money first, the largest shortfall first; what is left goes
+    to the classes still below target.
+  - **Full rebalance**: also sells what is above its band, so every class
+    ends at its target. Each sell shows the tax withheld at source the
+    Taxes page would expect (see below), and comes from the account where it
+    costs least (shares held over a year first).
+  - **Distance from peak**: every holding ranked by how far its price is
+    below its 52-week peak (the highest daily high of the last year, from
+    Yahoo, in the holding's own currency), furthest first. Holdings at least
+    10% below their peak in a class that is below target are marked as
+    candidates to accumulate.
+
+  Within a class, each holding aims for an equal share: buys go to the most
+  underweight holdings, sells come from the most overweight. A class with a
+  target but nothing held asks you to pick a security, suggesting watchlist
+  symbols of that class. Asset classes are `US Stocks`, `International
+Stocks`, `ETF`, `Crypto` and `Cash`: crypto by its symbol (`BTC-EUR`), ETFs
+  by the word "ETF" in the name or a symbol ending in ETF, and stocks by country (see `country`
+  below), where anything outside the USA is international.
+
+- **Concentration & exposure**: largest positions, the Herfindahl index (and
+  the number of equal positions it amounts to), and exposure by country,
+  sector, industry, trading currency and account, with warnings when one position (ETFs
+  excepted) or one currency goes over its limit.
+- **Tax-aware sell timing**: positions with a gain whose oldest shares turn
+  one year old within 90 days (a sell after that is taxed at the lower
+  rate), and positions at a loss, which can be sold without tax at source.
+- **Returns**: money-weighted return (XIRR) for the portfolio and each
+  holding. Buys (with commission) are money in; sells (after tax),
+  net dividends and today's value are money out. Periods under a year are
+  shown as a plain return, not annualised. The portfolio figure converts
+  everything at today's exchange rates and leaves out cash and interest.
+- **Dividend income outlook**: what came in over the last 12 months, and
+  what the current holdings would pay over the next 12 at the same amounts
+  per share, with the yield on today's prices. Alerts flag a W-8BEN that has
+  expired, expires within 90 days, or is missing for an account with US
+  dividends, with the extra US tax a year that would cost.
 
 ## Scripts
 
@@ -63,6 +122,7 @@ accounts that have no transactions.
 | `npm run format` / `format:check`   | Prettier: rewrite / verify formatting                                                            |
 | `npm run check`                     | All gates in order: types, lint, format, tests, build                                            |
 | `npm run populate-countries [file]` | Fill in missing `country` fields via the OpenFIGI API                                            |
+| `npm run populate-industries`       | Fill in missing `sector`/`industry` on Buys via Yahoo Finance (`-- --dry-run`, `-- <file>`)      |
 | `npm run update-bnr-rates [years]`  | Download BNR daily rates and store yearly averages (default: last year and this year)            |
 
 On Windows, run the tests from PowerShell, cmd or the VS Code terminal. In
@@ -76,6 +136,15 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
   "updated_at": "05-06-2026", // shown in the header
   "w_8ben_activated_at": "15-05-2023", // optional default; see the account setting below
   "target_asset_class_distribution": { "US Stocks": 50, "ETF": 30, "Cash": 20 },
+  "investment_plan": {
+    // optional, set on the Insights page
+    "monthly_contribution": 500,
+    "contribution_currency": "€",
+    "drift_threshold_pp": 5,
+    "position_limit_pct": 10,
+    "currency_limit_pct": 70,
+    "default_mode": "contribute", // "contribute", "rebalance" or "peak"
+  },
   "accounts": [
     {
       "account_name": "broker_usd",
@@ -96,6 +165,8 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
           "fee": 1,
           "note": "",
           "country": "USA",
+          "sector": "Technology",
+          "industry": "Consumer Electronics",
         },
         {
           "date": "20-01-2022",
@@ -114,6 +185,14 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
 ```
 
 - Dates are always `DD-MM-YYYY`.
+- `target_asset_class_distribution` gives a target % per asset class (see
+  [Insights](#insights) for the class names); the Insights page only saves
+  targets that add up to 100%. Targets in a hand-edited file that don't are
+  scaled to 100%, with a warning.
+- `investment_plan` (optional) holds the Insights plan settings; every field
+  is optional. `drift_threshold_pp` is in percentage points, the limits in
+  percent (0 to 100). Without it the plan invests nothing new, with a 5 pp
+  band and limits of 10% per position and 70% per currency.
 - `Buy`, `Sell` and `Dividend` need `symbol`, `name`, `shares` and `price`. For
   a dividend, `shares` is the number of shares held and `price` the dividend
   per share. `Interest` needs `amount` instead.
@@ -139,6 +218,15 @@ directory looks like `/c/Users/...`; `cd "C:/Users/..."` first.
   (`.RO`, `.PA`, `.DE`, `.AS`) or the currency. The suffix is where the
   share trades, not where the company is based (e.g. an Irish ETF traded as
   `XAIX.DE`), so set it explicitly when they differ.
+- `sector` and `industry` are required on every `Buy` (bonus shares too).
+  Other types don't carry them: a symbol's Sells and Dividends take its
+  Buys'. Stocks use
+  Yahoo Finance's labels (e.g. `Technology` / `Consumer Electronics`), ETFs
+  `Diversified (ETF)` for both (change it for a sector ETF) and crypto
+  `Cryptocurrency`. The Dashboard, Holdings, Transactions and Insights pages
+  group and filter by them. `npm run populate-industries` fills in what is
+  missing (backing the file up to `data/backups/` first) and lists symbols
+  Yahoo doesn't know, to fill in by hand.
 - **Bonus shares** (free shares, e.g. from a capital increase through
   reserves) are a `Buy` with `"price": 0`. They join the position at no
   cost, lowering its average cost. The Manage page offers them as the
@@ -247,6 +335,13 @@ accountant before relying on the figures for a declaration:
    withheld tax, plus profitable sells net of tax, and ignores losing sells.
    Confirm whether the base should be gross or net, and whether losses on
    sells should reduce gains.
+6. **Losses and crypto in sell estimates.** The Insights page estimates the
+   tax on a proposed sell as the at-source rate for its holding period (set
+   by the oldest shares held) on the gain at average cost, exactly as the
+   Sell P&L table expects. It treats that withholding as final: a loss owes
+   nothing and does not reduce tax on other sells. Crypto sells get the same
+   rates, though crypto gains are likely declared yearly instead. Confirm
+   both before relying on the estimates.
 
 ### Each new tax year
 
@@ -273,12 +368,13 @@ the test portfolio and is safe to share.
 
 ```
 src/
-  api/          Yahoo prices (with a shared cache), exchange rates, portfolio file API client
+  api/          Yahoo prices and 52-week peaks (with shared caches), exchange rates, portfolio file API client
   components/   Layout, charts, holdings tables, shared UI (SortableTh, notices)
   context/      PortfolioProvider and the usePortfolio hook
-  data/         Loading, validating and editing the portfolio, cost basis, holdings, taxes
-  hooks/        useTableSort, useCurrentPrices
-  pages/        One file per page; Taxes, Performance and Manage split into sections
+  data/         Loading, validating and editing the portfolio, cost basis, holdings, taxes,
+                asset classes, and the Insights calculations (data/insights/)
+  hooks/        useTableSort, useCurrentPrices, useYearPeaks
+  pages/        One file per page; Taxes, Performance, Manage and Insights split into sections
   test/         Test setup, fixtures, sample portfolio, fetch mock
 vite/           Dev-server plugin that reads and saves data/portfolio.json
 data/           portfolio_test.json (committed), your portfolio.json and backups/ (ignored)

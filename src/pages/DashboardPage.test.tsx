@@ -108,3 +108,27 @@ describe("DashboardPage", () => {
     expect(within(accountRows()[0]!).getByText("eur_broker")).toBeVisible();
   });
 });
+
+describe("DashboardPage sector and industry allocation", () => {
+  it("shows the securities by sector and by industry", async () => {
+    mockFetch();
+    renderWithPortfolio(<DashboardPage />);
+    await pricesLoaded();
+    const sectors = screen.getByRole("heading", {
+      name: "Sector Allocation",
+    }).parentElement!;
+    // Technology: AAA $2250 + CCC $33.33 of $3616.67; Industrials: BBB.
+    expect(
+      within(sectors).getByTitle("Technology").closest("li")
+    ).toHaveTextContent("63.1%");
+    expect(
+      within(sectors).getByTitle("Industrials").closest("li")
+    ).toHaveTextContent("36.9%");
+    const industries = screen.getByRole("heading", {
+      name: "Industry Allocation",
+    }).parentElement!;
+    expect(
+      within(industries).getByTitle("Software—Application").closest("li")
+    ).toHaveTextContent("62.2%");
+  });
+});

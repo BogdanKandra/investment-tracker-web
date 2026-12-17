@@ -6,6 +6,8 @@ import { formatShares } from "../utils/numbers";
 import StatsCard from "../components/common/StatsCard";
 import CurrencySelect from "../components/common/CurrencySelect";
 import SortableTh from "../components/common/SortableTh";
+import SectorSelect from "../components/common/SectorSelect";
+import { classificationsBySymbol, sortedUnique } from "../data/industry";
 import { useTableSort } from "../hooks/useTableSort";
 import {
   transactionCharges,
@@ -95,6 +97,17 @@ export default function TransactionsPage() {
     "__all__"
   );
   const [filterSymbol, setFilterSymbol] = useState("");
+  const [filterSector, setFilterSector] = useState<string | undefined>();
+
+  // A symbol's Sells and Dividends take the sector of its Buys.
+  const classes = useMemo(
+    () => classificationsBySymbol(portfolio.accounts),
+    [portfolio.accounts]
+  );
+  const sectors = useMemo(
+    () => sortedUnique([...classes.values()].map((c) => c.sector)),
+    [classes]
+  );
 
   const allTransactions = useMemo<EnrichedTx[]>(() => {
     const txs: EnrichedTx[] = [];
@@ -115,6 +128,11 @@ export default function TransactionsPage() {
     if (filterType !== "__all__") {
       list = list.filter((t) => t.type === filterType);
     }
+    if (filterSector) {
+      list = list.filter(
+        (t) => t.symbol && classes.get(t.symbol)?.sector === filterSector
+      );
+    }
     if (filterSymbol) {
       const q = filterSymbol.toLowerCase();
       list = list.filter(
@@ -125,7 +143,14 @@ export default function TransactionsPage() {
     }
 
     return list;
-  }, [allTransactions, filterAccount, filterType, filterSymbol]);
+  }, [
+    allTransactions,
+    filterAccount,
+    filterType,
+    filterSector,
+    classes,
+    filterSymbol,
+  ]);
 
   const sort = useTableSort(filtered, COMPARATORS, "date");
 
@@ -224,6 +249,13 @@ export default function TransactionsPage() {
           <option value="Dividend">Dividend</option>
           <option value="Interest">Interest</option>
         </select>
+
+        <SectorSelect
+          sectors={sectors}
+          value={filterSector}
+          onChange={setFilterSector}
+          className="bg-card border border-white/10 text-white text-sm rounded-lg px-3 py-2"
+        />
 
         <input
           type="text"
