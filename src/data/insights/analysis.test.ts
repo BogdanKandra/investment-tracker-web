@@ -12,7 +12,13 @@ import {
 import { dividendOutlook, w8benAlerts } from "./dividendOutlook";
 import { peakDistances, yearPeak } from "./peakDistance";
 import { buildPositions, groupBySymbol, type ToDisplay } from "./positions";
-import { account, buy, dividend, portfolio } from "../../test/fixtures";
+import {
+  account,
+  buy,
+  dividend,
+  portfolio,
+  sell,
+} from "../../test/fixtures";
 
 const TODAY = new Date(2026, 11, 1);
 const same: ToDisplay = (a) => a;
@@ -146,6 +152,44 @@ describe("dividend outlook", () => {
     expect(rows[0]!.yieldPct).toBeCloseTo(4); // $2 a year on $50
     expect(totals.receivedNetT12m).toBe(18);
     expect(totals.yieldPct).toBeCloseTo(4); // $40 on $1000
+  });
+
+  it("spreads a dividend recorded as 1 share at the total over the shares held", () => {
+    const acct = account(
+      "usd",
+      [
+        buy("01-01-2026", "AAA", 10, 40),
+        dividend("15-01-2026", "AAA", 1, 5), // $5 on 10 shares: $0.50
+        buy("01-03-2026", "AAA", 10, 40),
+        // Bought on the payment day, so not paid on: $10 on 20 shares.
+        buy("01-06-2026", "AAA", 5, 40),
+        dividend("01-06-2026", "AAA", 1, 10),
+      ],
+      "$"
+    );
+    const positions = positionsOf([acct], { AAA: 50 });
+    const { rows } = dividendOutlook([acct], positions, TODAY, same);
+    expect(rows[0]).toMatchObject({ grossT12m: 15, shares: 25 });
+    expect(rows[0]!.perShareT12m).toBeCloseTo(1);
+    expect(rows[0]!.projectedGross).toBeCloseTo(25);
+    expect(rows[0]!.yieldPct).toBeCloseTo(2); // $1 a year on $50
+  });
+
+  it("uses the last shares held when all were sold before the payment", () => {
+    const acct = account(
+      "usd",
+      [
+        buy("01-01-2026", "AAA", 10, 40),
+        sell("10-01-2026", "AAA", 10, 45),
+        dividend("15-01-2026", "AAA", 1, 5), // paid on the 10 sold
+        buy("01-02-2026", "AAA", 4, 40),
+      ],
+      "$"
+    );
+    const positions = positionsOf([acct], { AAA: 50 });
+    const { rows } = dividendOutlook([acct], positions, TODAY, same);
+    expect(rows[0]!.perShareT12m).toBeCloseTo(0.5);
+    expect(rows[0]!.projectedGross).toBeCloseTo(2);
   });
 
   it("alerts on W-8BEN forms that expire soon, have expired, or are missing", () => {

@@ -2,6 +2,7 @@ import {
   dividendNet,
   type Account,
   type CurrencySymbol,
+  type DividendTransaction,
   type PortfolioData,
 } from "../../types";
 import { parseDate } from "../../utils/dates";
@@ -14,6 +15,49 @@ import {
 import type { Position, ToDisplay } from "./positions";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const EPSILON = 1e-9;
+
+interface Trade {
+  date: Date;
+  /** Shares added (buy) or removed (sell). */
+  delta: number;
+}
+
+/**
+ * Shares a dividend was paid on: those held the day before the payment.
+ * The ex-dividend date isn't recorded, so shares bought or sold between it
+ * and the payment skew this. If everything was sold before the payment, the
+ * last shares held are used; with no earlier trades, the recorded shares.
+ */
+function sharesPaidOn(
+  trades: readonly Trade[],
+  paid: Date,
+  recorded: number
+): number {
+  let held = 0;
+  let lastHeld = 0;
+  for (const t of trades) {
+    if (t.date >= paid) break;
+    held += t.delta;
+    if (held > EPSILON) lastHeld = held;
+  }
+  if (held > EPSILON) return held;
+  return lastHeld > EPSILON ? lastHeld : recorded;
+}
+
+/**
+ * The amount a dividend paid per share. Dividends are usually recorded as
+ * 1 share at the total amount, so the total is spread over the shares held
+ * then; one recorded with its real share count already has it.
+ */
+function perShareAmount(
+  tx: DividendTransaction,
+  trades: readonly Trade[]
+): number {
+  if (tx.shares !== 1) return tx.price;
+  const shares = sharesPaidOn(trades, parseDate(tx.date), tx.shares);
+  return (tx.shares * tx.price) / shares;
+}
 
 function startOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -36,7 +80,10 @@ export interface DividendOutlookRow {
   payments: number;
   grossT12m: number;
   netT12m: number;
-  /** Sum of the per-share amounts paid in the last 12 months. */
+  /**
+   * Sum of the per-share amounts paid in the last 12 months; a payment
+   * recorded as 1 share at the total is spread over the shares held then.
+   */
   perShareT12m: number;
   shares: number;
   /** The last 12 months' per-share amounts on the shares held now. */
@@ -92,6 +139,14 @@ export function dividendOutlook(
     let perShareT12m = 0;
     let isin: string | undefined;
     let country: string | undefined;
+    const trades: Trade[] = [];
+    for (const tx of p.holding.transactions) {
+      if (tx.type === "Buy" || tx.type === "Sell") {
+        const delta = tx.type === "Buy" ? tx.shares : -tx.shares;
+        trades.push({ date: parseDate(tx.date), delta });
+      }
+    }
+    trades.sort((a, b) => a.date.getTime() - b.date.getTime());
     for (const tx of p.holding.transactions) {
       isin ??= tx.isin;
       country ??= tx.country;
@@ -99,7 +154,7 @@ export function dividendOutlook(
       payments++;
       grossT12m += tx.shares * tx.price;
       netT12m += dividendNet(tx);
-      perShareT12m += tx.price;
+      perShareT12m += perShareAmount(tx, trades);
     }
     if (payments === 0) continue;
     const projectedGross = perShareT12m * p.shares;
