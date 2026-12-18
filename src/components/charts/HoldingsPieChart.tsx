@@ -1,6 +1,7 @@
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import type { Holding, CurrencySymbol, ExchangeRates } from "../../types";
 import { convertCurrency, formatCurrency } from "../../utils/currency";
+import { pieTooltipStyle } from "./chartStyles";
 
 interface HoldingsPieChartProps {
   holdings: Holding[];
@@ -94,19 +95,13 @@ export default function HoldingsPieChart({
             ))}
           </Pie>
           <Tooltip
-            contentStyle={{
-              backgroundColor: "#1f2937",
-              border: "1px solid rgba(255,255,255,0.1)",
-              borderRadius: "8px",
-              color: "#f1f5f9",
-            }}
-            formatter={(value: number) => [
-              `${formatCurrency(value, displayCurrency)} (${((value / total) * 100).toFixed(1)}%)`,
-              "Value",
-            ]}
-            labelFormatter={(name) => {
-              const item = data.find((d) => d.name === name);
-              return item ? `${item.name} (${item.symbol})` : name;
+            {...pieTooltipStyle}
+            formatter={(value: number, name: string, item) => {
+              const slice = item.payload as SliceData;
+              return [
+                `${formatCurrency(value, displayCurrency)} (${((value / total) * 100).toFixed(1)}%)`,
+                `${name} (${slice.symbol})`,
+              ];
             }}
           />
         </PieChart>

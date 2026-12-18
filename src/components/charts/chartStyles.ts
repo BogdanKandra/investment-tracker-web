@@ -7,3 +7,12 @@ export const tooltipStyle = {
     color: "#f1f5f9",
   },
 };
+
+/**
+ * Tooltip styling for pie charts. Pie slices give Recharts no series color,
+ * so tooltip rows would fall back to black text; force a light color instead.
+ */
+export const pieTooltipStyle = {
+  ...tooltipStyle,
+  itemStyle: { color: "#f1f5f9" },
+};

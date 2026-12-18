@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import type { CurrencySymbol } from "../../types";
 import { formatCurrency } from "../../utils/currency";
-import { tooltipStyle } from "./chartStyles";
+import { pieTooltipStyle } from "./chartStyles";
 
 export interface DistributionSlice {
   name: string;
@@ -95,10 +95,10 @@ export default function DistributionPieChart({
               ))}
             </Pie>
             <Tooltip
-              {...tooltipStyle}
-              formatter={(value: number) => [
+              {...pieTooltipStyle}
+              formatter={(value: number, name: string) => [
                 `${formatCurrency(value, displayCurrency)} (${pct(value)})`,
-                "Value",
+                name,
               ]}
             />
           </PieChart>

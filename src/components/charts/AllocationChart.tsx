@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
+import { pieTooltipStyle } from "./chartStyles";
 
 interface AllocationData {
   name: string;
@@ -21,13 +22,6 @@ const PALETTE = [
   "#f97316",
   "#ec4899",
 ];
-
-const TOOLTIP_CONTENT_STYLE = {
-  backgroundColor: "#1f2937",
-  border: "1px solid rgba(255,255,255,0.1)",
-  borderRadius: "8px",
-  color: "#f1f5f9",
-};
 
 export default function AllocationChart({
   actual,
@@ -94,7 +88,7 @@ export default function AllocationChart({
               ))}
             </Pie>
             <Tooltip
-              contentStyle={TOOLTIP_CONTENT_STYLE}
+              {...pieTooltipStyle}
               formatter={(value: number) => `${value.toFixed(1)}%`}
             />
           </PieChart>
@@ -130,7 +124,7 @@ export default function AllocationChart({
               ))}
             </Pie>
             <Tooltip
-              contentStyle={TOOLTIP_CONTENT_STYLE}
+              {...pieTooltipStyle}
               formatter={(value: number) => `${value.toFixed(1)}%`}
             />
           </PieChart>
