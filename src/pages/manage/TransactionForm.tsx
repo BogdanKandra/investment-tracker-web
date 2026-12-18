@@ -14,6 +14,7 @@ import { lookupClassification } from "../../api/marketData";
 import {
   classificationOptions,
   feeLabel,
+  interestCountry,
   isBuyType,
   isSecurityType,
   noteOptions,
@@ -137,6 +138,26 @@ export default function TransactionForm({
     value: TransactionFormValues[K]
   ) => update((v) => ({ ...v, [key]: value }));
 
+  // Defaults that depend on the type and account: a dividend is entered as
+  // 1 share at the total amount (the file's convention), and interest takes
+  // the country of the account's latest interest payment. Like the symbol's
+  // details, a default follows while the field is empty or still holds the
+  // previous default; a value the user typed is kept.
+  const defaultShares = (v: TransactionFormValues) =>
+    v.type === "Dividend" ? "1" : "";
+  const defaultCountry = (v: TransactionFormValues) =>
+    v.type === "Interest" ? interestCountry(raw, v.account, editingRef) : "";
+  const follow = (current: string, was?: string, now?: string) =>
+    current === "" || current === (was ?? "") ? (now ?? "") : current;
+  const withDefaults = (
+    prev: TransactionFormValues,
+    next: TransactionFormValues
+  ): TransactionFormValues => ({
+    ...next,
+    shares: follow(next.shares, defaultShares(prev), defaultShares(next)),
+    country: follow(next.country, defaultCountry(prev), defaultCountry(next)),
+  });
+
   const onNote = (note: string) => {
     // Clearing the note hands it back to the suggestions.
     setNoteTouched(note !== "");
@@ -156,8 +177,17 @@ export default function TransactionForm({
       const nextSymbol = symbol.trim().toUpperCase();
       const prev = directory.get(prevSymbol);
       const next = directory.get(nextSymbol);
-      const follow = (current: string, was?: string, now?: string) =>
-        current === "" || current === (was ?? "") ? (now ?? "") : current;
+      // An unknown symbol hands the currency back to the account, unless the
+      // user changed it; otherwise typing "VWCE" past a known "V" would keep
+      // V's currency.
+      const accountCurrency = raw.accounts.find(
+        (a) => a.account_name === v.account
+      )?.currency;
+      const currency = next
+        ? next.currency
+        : prev && v.currency === prev.currency
+          ? (accountCurrency ?? v.currency)
+          : v.currency;
       const name = follow(v.name, prev?.name, next?.name);
       const prevClass =
         prev?.sector !== undefined
@@ -175,7 +205,7 @@ export default function TransactionForm({
         isin: follow(v.isin, prev?.isin, next?.isin),
         sector: follow(v.sector, prevClass?.sector, nextClass?.sector),
         industry: follow(v.industry, prevClass?.industry, nextClass?.industry),
-        ...(next && { currency: next.currency }),
+        currency,
       };
     });
   };
@@ -230,7 +260,7 @@ export default function TransactionForm({
               // Turning into a buy: take the symbol's known classification.
               update((v) => {
                 if (!isBuyType(type) || v.sector || v.industry) {
-                  return { ...v, type };
+                  return withDefaults(v, { ...v, type });
                 }
                 const sym = v.symbol.trim().toUpperCase();
                 const known = directory.get(sym);
@@ -238,12 +268,12 @@ export default function TransactionForm({
                   known?.sector !== undefined
                     ? known
                     : defaultClassification(sym, v.name);
-                return {
+                return withDefaults(v, {
                   ...v,
                   type,
                   sector: c?.sector ?? "",
                   industry: c?.industry ?? "",
-                };
+                });
               });
             }}
             className={inputClass}
@@ -269,11 +299,13 @@ export default function TransactionForm({
               const next = raw.accounts.find(
                 (a) => a.account_name === e.target.value
               );
-              update((v) => ({
-                ...v,
-                account: e.target.value,
-                currency: next?.currency ?? v.currency,
-              }));
+              update((v) =>
+                withDefaults(v, {
+                  ...v,
+                  account: e.target.value,
+                  currency: next?.currency ?? v.currency,
+                })
+              );
             }}
             aria-invalid={invalid("account")}
             aria-describedby={describedBy("account")}
@@ -349,6 +381,11 @@ export default function TransactionForm({
               id={id("shares")}
               label={values.type === "Dividend" ? "Shares held" : "Shares"}
               error={errors.shares}
+              hint={
+                values.type === "Dividend"
+                  ? "Keep 1 to enter the total dividend below"
+                  : undefined
+              }
             >
               <input
                 id={id("shares")}

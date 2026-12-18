@@ -108,15 +108,87 @@ describe("ManagePage", () => {
     expect(name).toHaveValue("Beta SE");
     expect(f.getByLabelText("Currency")).toHaveValue("€");
 
-    // An unknown symbol clears what the previous one filled in.
+    // An unknown symbol clears what the previous one filled in, and the
+    // currency goes back to the account's.
     await user.type(symbol, "X");
     expect(name).toHaveValue("");
+    expect(f.getByLabelText("Currency")).toHaveValue("$");
 
     // A name the user typed stays when the symbol changes.
     await user.type(name, "My name");
     await user.clear(symbol);
     await user.type(symbol, "AAA");
     expect(name).toHaveValue("My name");
+  });
+
+  it("keeps a currency the user picked when the symbol turns unknown", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    await user.type(f.getByLabelText("Symbol"), "AAA");
+    await user.selectOptions(f.getByLabelText("Currency"), "€");
+    await user.type(f.getByLabelText("Symbol"), "X");
+    expect(f.getByLabelText("Currency")).toHaveValue("€");
+  });
+
+  it("enters a dividend as 1 share, keeping shares the user typed", async () => {
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    const type = f.getByLabelText("Type");
+    await user.selectOptions(type, "Dividend");
+    expect(f.getByLabelText("Shares held")).toHaveValue("1");
+    // Leaving the type takes the default back; typed shares stay.
+    await user.selectOptions(type, "Buy");
+    expect(f.getByLabelText("Shares")).toHaveValue("");
+    await user.type(f.getByLabelText("Shares"), "7");
+    await user.selectOptions(type, "Dividend");
+    expect(f.getByLabelText("Shares held")).toHaveValue("7");
+
+    await user.clear(f.getByLabelText("Shares held"));
+    await user.selectOptions(type, "Buy");
+    await user.selectOptions(type, "Dividend");
+    await user.type(f.getByLabelText("Symbol"), "AAA");
+    await user.type(f.getByLabelText("Dividend per share"), "2.5");
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(last(usd(saves[0]!))).toMatchObject({
+      type: "Dividend",
+      symbol: "AAA",
+      shares: 1,
+      price: 2.5,
+    });
+  });
+
+  it("prefills an interest's country from the account's past interest", async () => {
+    const { saves, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Add transaction" }));
+    const f = within(form("Add transaction"));
+    const country = f.getByLabelText("Country");
+    await user.selectOptions(f.getByLabelText("Type"), "Interest");
+    expect(country).toHaveValue("Romania"); // usd_broker's earlier interest
+    // eur_broker has no interest yet, so the default goes away.
+    await user.selectOptions(f.getByLabelText("Account"), "eur_broker");
+    expect(country).toHaveValue("");
+    await user.selectOptions(f.getByLabelText("Account"), "usd_broker");
+    expect(country).toHaveValue("Romania");
+    // Back to a security type, the interest default is cleared.
+    await user.selectOptions(f.getByLabelText("Type"), "Dividend");
+    expect(country).toHaveValue("");
+
+    // A typed country is kept when the account changes.
+    await user.selectOptions(f.getByLabelText("Type"), "Interest");
+    await user.clear(country);
+    await user.type(country, "USA");
+    await user.selectOptions(f.getByLabelText("Account"), "eur_broker");
+    expect(country).toHaveValue("USA");
+    await user.selectOptions(f.getByLabelText("Account"), "usd_broker");
+    await user.type(f.getByLabelText("Amount"), "3");
+    await user.click(f.getByRole("button", { name: "Add" }));
+    expect(last(usd(saves[0]!))).toMatchObject({
+      type: "Interest",
+      amount: 3,
+      country: "USA",
+    });
   });
 
   it("adds Interest with an amount instead of security fields", async () => {

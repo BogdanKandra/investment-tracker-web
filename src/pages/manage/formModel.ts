@@ -316,6 +316,27 @@ export function suggestNote(
   }
 }
 
+/**
+ * Country of the account's latest interest payment that has one, to prefill
+ * the next; empty if there is none. Leaves out the transaction being edited.
+ */
+export function interestCountry(
+  p: RawPortfolio,
+  account: string,
+  exclude?: FormRef
+): string {
+  const acct = p.accounts.find((a) => a.account_name === account);
+  const countries = (acct?.transactions ?? [])
+    .filter(
+      (t, i) =>
+        t.type === "Interest" &&
+        t.country &&
+        !(exclude?.account === account && exclude.index === i)
+    )
+    .map((t) => t.country!);
+  return countries[countries.length - 1] ?? "";
+}
+
 /** The form type a stored transaction belongs to. */
 export const formTypeOf = (t: RawTransaction): FormType =>
   isBonusShares(t) ? "Bonus" : t.type;

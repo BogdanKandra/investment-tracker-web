@@ -5,6 +5,7 @@ import {
   feeLabel,
   formFromRaw,
   formTypeOf,
+  interestCountry,
   isBonusShares,
   rawFromForm,
   noteOptions,
@@ -599,5 +600,45 @@ describe("bonus shares", () => {
   it("still requires a symbol and a share count", () => {
     const { errors } = rawFromForm(base({ type: "Bonus" }));
     expect(Object.keys(errors).sort()).toEqual(["shares", "symbol"]);
+  });
+});
+
+describe("interestCountry", () => {
+  const interest = (date: string, country?: string) => ({
+    date,
+    type: "Interest" as const,
+    amount: 1,
+    currency: "RON" as const,
+    fee: 0,
+    note: "",
+    ...(country !== undefined && { country }),
+  });
+  const p: RawPortfolio = {
+    updated_at: "01-01-2026",
+    target_asset_class_distribution: {},
+    watchlist: [],
+    accounts: [
+      {
+        account_name: "a",
+        cash: 0,
+        currency: "RON",
+        transactions: [
+          interest("31-01-2026", "Romania"),
+          interest("28-02-2026", "USA"),
+          interest("31-03-2026"),
+        ],
+      },
+      { account_name: "b", cash: 0, currency: "RON", transactions: [] },
+    ],
+  };
+
+  it("takes the account's latest interest payment that has a country", () => {
+    expect(interestCountry(p, "a")).toBe("USA");
+    expect(interestCountry(p, "b")).toBe("");
+    expect(interestCountry(p, "missing")).toBe("");
+  });
+
+  it("leaves out the transaction being edited", () => {
+    expect(interestCountry(p, "a", { account: "a", index: 1 })).toBe("Romania");
   });
 });
